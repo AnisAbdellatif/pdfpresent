@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import vm from 'node:vm';
 
-const source = (await readFile(new URL('../presenter.js', import.meta.url), 'utf8')).replace(/^import .*;\n/, '');
+const source = (await readFile(new URL('../presenter.js', import.meta.url), 'utf8')).replace(/^import .*;\n/gm, '');
 function presenter(platform, confirm = () => true) {
   const elements = new Map(), calls = [], handlers = {};
   const element = id => {
@@ -14,7 +14,7 @@ function presenter(platform, confirm = () => true) {
     document: { getElementById: element, querySelectorAll: () => [] }, navigator: { platform },
     window: { confirm, addEventListener: (name, handler) => { handlers[name] = handler; } },
     call: async name => { calls.push(name); }, subscribe: () => Promise.resolve(),
-    createImageSlot: () => () => {}, createRefresh: () => async () => {}, setInterval() {}, console,
+    createImageSlot: () => () => {}, createRefresh: () => async () => {}, initLayoutEditor() {}, setInterval() {}, console,
   });
   return { calls, element, key(options = {}) {
     const event = { key: 'o', target: { closest: () => true }, preventDefault() { this.prevented = true; }, ...options };
