@@ -27,6 +27,46 @@ fn validate(notes: &Notes, pages: u32) -> Result<(), String> {
     Ok(())
 }
 
+pub(crate) fn parse_import(text: &str, current_page: u32) -> Result<Notes, String> {
+    let mut notes = Notes::new();
+    let mut page = None;
+    let mut body = Vec::new();
+    let mut finish = |page, body: &mut Vec<&str>| -> Result<(), String> {
+        let note = body.join("\n");
+        body.clear();
+        if note.trim().is_empty() {
+            return Err(format!("Notes for slide {page} are empty"));
+        }
+        if notes.insert(page, note.trim_matches('\n').into()).is_some() {
+            return Err(format!("Notes repeat slide {page}"));
+        }
+        Ok(())
+    };
+    for line in text.lines() {
+        if let Some(number) = line.strip_prefix("## Slide ") {
+            let next = number
+                .trim()
+                .parse::<u32>()
+                .map_err(|_| "Use ## Slide N with a slide number")?;
+            if let Some(page) = page {
+                finish(page, &mut body)?;
+            } else if body.iter().any(|line: &&str| !line.trim().is_empty()) {
+                return Err(
+                    "Start with a ## Slide N heading when importing notes for multiple slides"
+                        .into(),
+                );
+            } else {
+                body.clear();
+            }
+            page = Some(next);
+        } else {
+            body.push(line);
+        }
+    }
+    finish(page.unwrap_or(current_page), &mut body)?;
+    Ok(notes)
+}
+
 pub(crate) fn load(pdf: &Path, pages: u32) -> Result<Notes, String> {
     let path = sidecar(pdf);
     let metadata = match fs::symlink_metadata(&path) {

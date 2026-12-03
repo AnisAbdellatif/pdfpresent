@@ -9,7 +9,7 @@ const $ = (id) => document.getElementById(id);
 const current = createImageSlot($('current'), report), next = createImageSlot($('next'), report);
 const audienceImage = createImageSlot($('audience-image'), report);
 const drafts = new Map(), thumbnails = [];
-let state, noteKey, overviewStart = 1, opening = false, saving = false;
+let state, noteKey, overviewStart = 1, opening = false, saving = false, importing = false;
 const BATCH = 12;
 
 function report(error, title = 'Something went wrong', retry) {
@@ -20,6 +20,13 @@ function report(error, title = 'Something went wrong', retry) {
   $('error-retry').onclick = retry || null;
 }
 $('error-dismiss').onclick = () => report();
+function updateImportControls() {
+  const noDeck = state?.page == null;
+  $('import-notes').disabled = noDeck || saving || importing;
+  $('import-targets').disabled = noDeck || importing;
+  $('notes').disabled = noDeck || importing;
+  $('save-note').disabled = noDeck || saving || importing;
+}
 function noteStatus(text) {
   setText('note-status', text);
   $('note-status').dataset.state = text === 'Unsaved draft' ? 'dirty' : text === 'Saved' ? 'saved' : 'empty';
@@ -35,12 +42,13 @@ const refresh = createRefresh(() => call('get_state'), (s) => {
     overviewStart = 1;
     setText('title', s.title || 'PDF Presenter Next');
     $('empty-state').hidden = s.page != null;
-    for (const id of ['go', 'jump', 'overview-toggle', 'notes']) $(id).disabled = s.page == null;
+    for (const id of ['go', 'jump', 'overview-toggle']) $(id).disabled = s.page == null;
+    setText('target-import-status', '');
   }
   $('previous').disabled = s.page == null || s.page === 1;
   $('next-button').disabled = s.next_page == null;
   $('back').disabled = !s.can_go_back;
-  $('save-note').disabled = s.page == null || saving;
+  updateImportControls();
   if (deckChanged || pageChanged) {
     const count = s.page == null ? 'No deck' : `${s.page} / ${s.page_count}`;
     setText('counter', count);
@@ -92,6 +100,7 @@ function updateOverviewSelection() {
 function renderOverview() {
   for (const clear of thumbnails.splice(0)) void clear(null, null);
   $('thumbnails').replaceChildren();
+  $('thumbnails').scrollTop = 0;
   if (!$('overview').open || !state?.page_count) return;
   const end = Math.min(overviewStart + BATCH - 1, state.page_count);
   $('overview-range').textContent = `Slides ${overviewStart}–${end} of ${state.page_count}`;
@@ -125,7 +134,7 @@ function confirmDiscard() {
   });
 }
 $('open').onclick = async () => {
-  if (opening) return;
+  if (opening || importing) return;
   opening = true;
   try {
     if (drafts.size && !await confirmDiscard()) return;
@@ -154,8 +163,9 @@ for (const id of ['font', 'layout-font']) {
 }
 $('notes').oninput = () => { drafts.set(noteKey, $('notes').value); noteStatus('Unsaved draft'); };
 async function saveNote(deckId, page, key, text) {
-  if (saving || state.deck_id !== deckId) return;
-  saving = $('save-note').disabled = true;
+  if (saving || importing || state.deck_id !== deckId) return;
+  saving = true;
+  updateImportControls();
   report();
   try {
     await call('save_note', { deckId, page, text });
@@ -169,9 +179,28 @@ async function saveNote(deckId, page, key, text) {
     report(`${error}. Your draft is still here.`, conflict ? 'Notes file changed' : 'Notes were not saved',
       conflict ? null : () => { if (drafts.has(key)) void saveNote(deckId, page, key, drafts.get(key)); });
     if (noteKey === key) noteStatus('Unsaved draft');
-  } finally { saving = false; $('save-note').disabled = state.page == null; }
+  } finally { saving = false; updateImportControls(); }
 }
 $('save-note').onclick = () => saveNote(state.deck_id, state.page, noteKey, $('notes').value);
+async function importSlideData(kind, label) {
+  if (!state?.page || opening || importing || (kind === 'notes' && saving)) return;
+  if (kind === 'notes' && drafts.size) return report('Save your unsaved notes before importing.', 'Notes were not imported');
+  const { deck_id: deckId, page } = state;
+  importing = true;
+  updateImportControls();
+  report();
+  try {
+    if (!await call('import_slide_data', { deckId, page, kind })) return;
+    await refresh();
+    if (state.deck_id === deckId) {
+      if (kind === 'notes') noteStatus('Notes imported');
+      else setText('target-import-status', 'Slide targets imported');
+    }
+  } catch (error) { report(error, `Could not import ${label}`); }
+  finally { importing = false; updateImportControls(); }
+}
+$('import-notes').onclick = () => importSlideData('notes', 'notes');
+$('import-targets').onclick = () => importSlideData('slide_targets', 'slide targets');
 const overview = dialogControls($('overview'), $('overview-toggle'), $('overview-close'));
 $('overview-toggle').onclick = () => {
   overviewStart = Math.floor((state.page - 1) / BATCH) * BATCH + 1;

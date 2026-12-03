@@ -99,7 +99,7 @@
           <button id="overview-close" type="button" autofocus>Close</button>
         </div>
       </div>
-      <div id="thumbnails"></div>
+      <div id="thumbnails" role="region" aria-label="Slide thumbnails" tabindex="0"></div>
       <p class="detail">Choose a thumbnail to jump to that slide.</p>
     </dialog>
 
@@ -128,6 +128,7 @@
       <textarea id="notes" rows="6" disabled></textarea>
       <div class="controls">
         <button id="save-note" class="primary" type="button" disabled>Save notes</button>
+        <button id="import-notes" type="button" disabled>Import notes…</button>
         <span id="note-status" class="detail" role="status"></span>
       </div>
     </section>
@@ -153,6 +154,8 @@
         <p id="slide-target-hint">Blank clears the target. Targets reset when you open a PDF.</p>
         <p id="slide-target-readout">No slide target</p>
       </form>
+      <button id="import-targets" type="button" disabled>Import slide targets…</button>
+      <span id="target-import-status" class="detail" role="status"></span>
     </section>
   </main>
 

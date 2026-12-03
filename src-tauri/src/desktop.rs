@@ -1,4 +1,6 @@
 use std::{
+    fs::File,
+    io::Read,
     path::PathBuf,
     sync::{
         Arc, Mutex,
@@ -10,7 +12,7 @@ use std::{
 use presenter_core::{AudienceState, Intent, PdfDocument, PdfOutline, PresenterState, Session};
 use serde::Serialize;
 use tauri::{Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
-use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 mod displays;
 mod platform;
@@ -171,8 +173,6 @@ async fn open_pdf(
 
 #[cfg(target_os = "macos")]
 fn open_received(app: &tauri::AppHandle, urls: Vec<tauri::Url>) {
-    use tauri_plugin_dialog::{MessageDialogButtons, MessageDialogKind};
-
     let app = app.clone();
     let host = app.state::<Shared>().inner().clone();
     let opening = Opening::begin(host);
@@ -261,6 +261,86 @@ async fn save_note(
             .save_note(deck_id, page, text)?;
         changed(&app);
         Ok(())
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum ImportKind {
+    Notes,
+    SlideTargets,
+}
+
+#[tauri::command]
+async fn import_slide_data(
+    window: WebviewWindow,
+    app: tauri::AppHandle,
+    host: tauri::State<'_, Shared>,
+    deck_id: u32,
+    page: u32,
+    kind: ImportKind,
+) -> Result<bool, String> {
+    presenter_only(window.label())?;
+    let host = host.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let (label, extensions, warning) = match kind {
+            ImportKind::Notes => (
+                "Import notes",
+                &["txt", "md"][..],
+                "This replaces saved notes on the slides in the file. Other slides are unchanged.",
+            ),
+            ImportKind::SlideTargets => (
+                "Import slide targets",
+                &["json"][..],
+                "This replaces targets on the slides in the file. Other slides are unchanged.",
+            ),
+        };
+        let Some(selected) = app
+            .dialog()
+            .file()
+            .set_parent(&window)
+            .set_title(label)
+            .add_filter(label, extensions)
+            .blocking_pick_file()
+        else {
+            return Ok(false);
+        };
+        let path = selected.into_path().map_err(|error| error.to_string())?;
+        const LIMIT: u64 = 4 * 1024 * 1024;
+        let metadata = path.metadata().map_err(|error| error.to_string())?;
+        if !metadata.is_file() || metadata.len() > LIMIT {
+            return Err("Select a regular file no larger than 4 MiB".into());
+        }
+        let mut bytes = Vec::new();
+        File::open(path)
+            .and_then(|file| file.take(LIMIT + 1).read_to_end(&mut bytes))
+            .map_err(|error| error.to_string())?;
+        if bytes.len() as u64 > LIMIT {
+            return Err("Import file exceeds 4 MiB".into());
+        }
+        let text = std::str::from_utf8(&bytes).map_err(|_| "Import file must be UTF-8")?;
+        let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+        if !app
+            .dialog()
+            .message(warning)
+            .title(label)
+            .parent(&window)
+            .kind(MessageDialogKind::Warning)
+            .buttons(MessageDialogButtons::OkCancel)
+            .blocking_show()
+        {
+            return Ok(false);
+        }
+        let mut session = host.session.lock().map_err(|_| "Session lock failed.")?;
+        match kind {
+            ImportKind::Notes => session.import_notes(deck_id, page, text)?,
+            ImportKind::SlideTargets => session.import_slide_targets(deck_id, text)?,
+        }
+        drop(session);
+        notify(&app, "presenter");
+        Ok(true)
     })
     .await
     .map_err(|error| error.to_string())?
@@ -366,6 +446,7 @@ pub fn run(path: Option<PathBuf>, context: tauri::Context<tauri::Wry>) -> Result
             open_pdf,
             dispatch,
             save_note,
+            import_slide_data,
             render_slide,
             get_outline,
             get_page_label,

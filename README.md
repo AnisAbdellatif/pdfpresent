@@ -27,6 +27,10 @@ Use arrow keys, Page Up/Down, or a clicker that sends those keys. Home/End jump 
 
 Use **Layout** to choose **Standard**, **Notes focus**, or **Custom**. Standard shows audience output, slide position, and time left above the controls. Notes focus gives notes most of the window and lets you pin audience and timer controls or open them from the status buttons. Custom lets you show, hide, reorder, and resize the four widgets. Layout and placement are stored on this device and apply to every deck.
 
+**Import notes…** accepts UTF-8 `.txt` and `.md` files. Without headings, the whole file goes to the slide you started the import from. For multiple slides, start each section with `## Slide N` on its own line (for example, `## Slide 3` followed by your notes). Markdown is shown as plain text. Save unsaved drafts before importing. Import writes to the notes sidecar immediately after confirmation.
+
+**Import slide targets…** accepts a JSON object such as `{"1": 45, "3": 90}`. Keys are physical slide numbers starting at 1 (not PDF labels); values are whole seconds from 1 to 86400. Both imports replace entries for listed slides after confirmation and leave other slides alone. Imported targets reset when you open a PDF, just like manually set targets.
+
 ## Build installers
 
 After staging PDFium, run:

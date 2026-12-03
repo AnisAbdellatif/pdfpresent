@@ -194,18 +194,7 @@ impl Session {
                 page,
                 seconds,
             } => {
-                let document = self.document(deck_id)?;
-                if !(1..=document.pages()).contains(&page) {
-                    return Err("Page is outside the document".into());
-                }
-                if let Some(seconds) = seconds {
-                    if !(1..=86_400).contains(&seconds) {
-                        return Err("Slide target must be 1–86400 seconds".into());
-                    }
-                    self.slide_targets.insert(page, seconds);
-                } else {
-                    self.slide_targets.remove(&page);
-                }
+                self.set_slide_targets(deck_id, &[(page, seconds)])?;
             }
             Intent::SetNotesFont { pixels } => {
                 if !(12..=48).contains(&pixels) {
@@ -217,13 +206,62 @@ impl Session {
         Ok(())
     }
 
-    pub fn save_note(&mut self, deck_id: u32, page: u32, text: String) -> Result<(), String> {
-        let document = self.document(deck_id)?;
-        if !(1..=document.pages()).contains(&page) {
-            return Err("Page is outside the document".into());
+    fn set_slide_targets(
+        &mut self,
+        deck_id: u32,
+        targets: &[(u32, Option<u32>)],
+    ) -> Result<(), String> {
+        let pages = self.document(deck_id)?.pages();
+        for &(page, seconds) in targets {
+            if !(1..=pages).contains(&page) {
+                return Err("Page is outside the document".into());
+            }
+            if seconds.is_some_and(|seconds| !(1..=86_400).contains(&seconds)) {
+                return Err("Slide target must be 1–86400 seconds".into());
+            }
         }
+        for &(page, seconds) in targets {
+            if let Some(seconds) = seconds {
+                self.slide_targets.insert(page, seconds);
+            } else {
+                self.slide_targets.remove(&page);
+            }
+        }
+        Ok(())
+    }
+
+    pub fn import_slide_targets(&mut self, deck_id: u32, text: &str) -> Result<(), String> {
+        let targets: BTreeMap<u32, u32> = serde_json::from_str(text).map_err(|error| {
+            format!("Expected a JSON object mapping slide numbers to seconds: {error}")
+        })?;
+        if targets.is_empty() {
+            return Err("The file contains no slide targets".into());
+        }
+        self.set_slide_targets(
+            deck_id,
+            &targets
+                .into_iter()
+                .map(|(page, seconds)| (page, Some(seconds)))
+                .collect::<Vec<_>>(),
+        )
+    }
+
+    pub fn save_note(&mut self, deck_id: u32, page: u32, text: String) -> Result<(), String> {
+        self.save_notes(deck_id, [(page, text)])
+    }
+
+    pub fn import_notes(&mut self, deck_id: u32, page: u32, text: &str) -> Result<(), String> {
+        self.save_notes(deck_id, notes::parse_import(text, page)?)
+    }
+
+    fn save_notes(
+        &mut self,
+        deck_id: u32,
+        updates: impl IntoIterator<Item = (u32, String)>,
+    ) -> Result<(), String> {
+        let document = self.document(deck_id)?;
         let mut notes = self.notes.clone();
-        notes.insert(page, text);
+        notes.extend(updates);
         notes::save(document.path(), document.pages(), &self.notes, &notes)?;
         self.notes = notes;
         Ok(())
@@ -320,6 +358,54 @@ mod tests {
         PdfDocument::fixture(path, 3)
     }
     use std::path::Path;
+
+    #[test]
+    fn imports_merge_only_after_full_validation() {
+        let now = Instant::now();
+        let dir = tempfile::tempdir().unwrap();
+        let deck = document(dir.path(), "deck.pdf");
+        let mut session = Session::default();
+        session.open(deck.clone(), now).unwrap();
+        let id = session.presenter(now).deck_id.unwrap();
+        session.import_notes(id, 2, "Current slide only").unwrap();
+        session
+            .import_notes(id, 2, "## Slide 1\r\nFirst\r\n\r\n## Slide 3\r\n**Third**")
+            .unwrap();
+        for invalid in [
+            "## Slide 1\nReplacement\n## Slide 4\nInvalid",
+            "## Slide 1\nA\n## Slide 1\nB",
+            "   ",
+        ] {
+            assert!(session.import_notes(id, 1, invalid).is_err());
+        }
+        assert_eq!(
+            notes::load(deck.path(), 3).unwrap(),
+            Notes::from([
+                (1, "First".into()),
+                (2, "Current slide only".into()),
+                (3, "**Third**".into())
+            ])
+        );
+        session
+            .import_slide_targets(id, r#"{"1":45,"3":90}"#)
+            .unwrap();
+        for invalid in [
+            r#"{"1":60,"4":90}"#,
+            r#"{"1":60,"2":0}"#,
+            r#"{"1":60,"2":null}"#,
+            "{}",
+        ] {
+            assert!(session.import_slide_targets(id, invalid).is_err());
+        }
+        assert_eq!(session.slide_targets, BTreeMap::from([(1, 45), (3, 90)]));
+        session.import_slide_targets(id, r#"{"1":30}"#).unwrap();
+        assert_eq!(session.slide_targets, BTreeMap::from([(1, 30), (3, 90)]));
+        session.open(deck, now).unwrap();
+        assert!(session.import_notes(id, 1, "Stale deck").is_err());
+        assert!(session.import_slide_targets(id, r#"{"1":5}"#).is_err());
+        assert_eq!(session.presenter(now).slide_target_seconds, None);
+        assert_eq!(session.presenter(now).note, "First");
+    }
 
     #[test]
     fn defaults_navigation_history_and_output() {
