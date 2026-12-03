@@ -1,8 +1,73 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PDF Presenter</title><link rel="stylesheet" href="styles.css"></head>
-<body class="presenter"><header><h1 id="title">PDF Presenter</h1><button id="open">Open PDF</button><span id="output" role="status">Audience hidden</span><button data-window="toggle">Show audience</button><button data-window="fullscreen">Audience fullscreen</button><button data-window="swap">Swap displays</button></header>
-<main><section class="preview" aria-label="Slide previews"><figure><figcaption>Current</figcaption><img id="current" alt="Current slide"></figure><figure><figcaption>Next</figcaption><img id="next" alt="Next slide"></figure><nav><button id="previous">← Previous</button><label>Slide <input id="jump" type="number" min="1" aria-label="Slide number"></label><span id="counter">No deck</span><button id="go">Go</button><button id="next-button">Next →</button></nav><button id="overview-toggle">Show overview</button><div id="overview" class="overview" hidden></div></section>
-<aside><section class="timing"><h2>Timing</h2><p>Elapsed <strong id="elapsed">00:00</strong> · Remaining <strong id="remaining">—</strong> · Slide <strong id="slide-time">00:00</strong></p><p id="status">Timer stopped</p><p>Local time <strong id="clock"></strong></p><label>Target minutes <input id="duration" type="number" min="1" max="1440" value="20"></label><button id="pause">Start timer</button><button id="reset">Reset timer</button></section>
-<section><h2>Speaker notes</h2><label for="notes">Notes for current slide</label><textarea id="notes" rows="9"></textarea><label>Notes font <input id="font" type="range" min="12" max="48" value="20"></label><button id="save-note">Save notes</button><span id="note-status" role="status"></span></section>
-<section class="controls"><h2>Output</h2><button data-intent="back">Back</button><button data-intent="toggle_blank">Black / unblack</button><button data-intent="toggle_freeze">Freeze / unfreeze</button><span id="blank-indicator"></span><span id="freeze-indicator"></span></section></aside></main><script type="module" src="presenter.js"></script></body></html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PDF Presenter</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="presenter">
+  <header>
+    <h1 id="title">PDF Presenter</h1>
+    <button id="open">Open PDF</button>
+    <button data-window="toggle">Show / hide audience</button>
+    <button data-window="fullscreen">Audience fullscreen</button>
+    <button data-window="swap">Swap displays</button>
+  </header>
+  <p id="error" role="alert"></p>
+  <main>
+    <section class="preview" aria-label="Slide previews">
+      <figure class="current"><figcaption>Current</figcaption><div><img id="current" alt="Current slide" hidden></div></figure>
+      <figure class="next"><figcaption>Next</figcaption><div><img id="next" alt="Next slide" hidden></div></figure>
+    </section>
+    <nav aria-label="Slides">
+      <button id="previous" disabled>Previous</button>
+      <button id="next-button" disabled>Next</button>
+      <button data-intent="back">Back</button>
+      <label>Slide <input id="jump" type="number" min="1" disabled></label>
+      <span id="counter">No deck</span>
+      <button id="go" disabled>Go</button>
+      <button id="overview-toggle" aria-expanded="false" aria-controls="overview" disabled>Show overview</button>
+    </nav>
+    <section id="overview" hidden>
+      <div class="controls">
+        <button id="overview-previous">Previous thumbnails</button>
+        <span id="overview-range"></span>
+        <button id="overview-next">Next thumbnails</button>
+      </div>
+      <div id="thumbnails"></div>
+    </section>
+    <section class="notes">
+      <h2><label for="notes">Speaker notes</label></h2>
+      <textarea id="notes" rows="6" disabled></textarea>
+      <div class="controls">
+        <label>Notes font <input id="font" type="range" min="12" max="48" value="20"></label>
+        <button id="save-note" disabled>Save notes</button>
+        <span id="note-status" role="status"></span>
+      </div>
+    </section>
+    <section class="timing">
+      <h2>Timing</h2>
+      <dl>
+        <div><dt>Elapsed</dt><dd id="elapsed">00:00</dd></div>
+        <div><dt>Remaining</dt><dd id="remaining">—</dd></div>
+        <div><dt>Current slide</dt><dd id="slide-time">00:00</dd></div>
+        <div><dt>Local time</dt><dd id="clock">—</dd></div>
+      </dl>
+      <p id="status">Timer stopped</p>
+      <div class="controls">
+        <label>Target minutes <input id="duration" type="number" min="1" max="1440" value="20"></label>
+        <button id="pause">Start timer</button>
+        <button id="reset">Reset timer</button>
+      </div>
+      <hr>
+      <p id="output" role="status">No slide</p>
+      <div class="controls">
+        <button id="blank" data-intent="toggle_blank" aria-pressed="false">Black screen</button>
+        <button id="freeze" data-intent="toggle_freeze" aria-pressed="false">Freeze slide</button>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="presenter.js"></script>
+</body>
+</html>
