@@ -70,6 +70,8 @@ jobs:
     # Builds and verifies the update feeds after the whole matrix; the dry run exercises it too.
     needs: [plan, build]
     runs-on: ubuntu-24.04
+    # The apt/rpm repository GPG key lives in the release environment.
+    environment: release
     permissions:
       contents: read
     steps:
@@ -79,7 +81,7 @@ jobs:
           pattern: installers-*
           path: dist
           merge-multiple: true
-      - run: sudo apt-get update && sudo apt-get install -y minisign
+      - run: sudo apt-get update && sudo apt-get install -y minisign apt-utils createrepo-c gnupg
       - name: Build and verify feeds
         env:
           VERSION: ${{ needs.plan.outputs.version }}
@@ -97,6 +99,14 @@ jobs:
               --repo "$REPO" --out "feed/$channel/latest.json" --keep-if-newer existing.json
             rm -f existing.json
           done
+      - name: Build signed apt and rpm repositories
+        env:
+          PRERELEASE: ${{ needs.plan.outputs.prerelease }}
+          REPO_GPG_PRIVATE_KEY: ${{ secrets.LINUX_REPO_GPG_PRIVATE_KEY }}
+          REPO_GPG_PASSPHRASE: ${{ secrets.LINUX_REPO_GPG_PASSPHRASE }}
+        run: |
+          channels=(beta); [ "$PRERELEASE" = true ] || channels+=(stable)
+          scripts/build-linux-repos.sh dist feed "${channels[@]}"
       - uses: actions/upload-artifact@v4
         with:
           name: updater-feed
@@ -146,6 +156,8 @@ jobs:
           else
             git init -b gh-pages pages && git -C pages remote add origin "$url"
           fi
+          # Repos are replaced per channel so old packages do not pile up on gh-pages.
+          for d in feed/apt/* feed/rpm/*; do if [ -e "$d" ]; then rm -rf "pages/${d#feed/}"; fi; done
           cp -R feed/. pages/ && touch pages/.nojekyll
           git -C pages add -A
           git -C pages -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com \

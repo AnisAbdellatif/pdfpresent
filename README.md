@@ -37,6 +37,26 @@ In **Timer settings**, set separate warning percentages for the talk and each sl
 
 The presenter workspace fits the window in every preset. Short windows use a two-column Custom grid; your saved widths return when the window is taller. **Auto-fit notes** is on by default and shrinks slide notes to fit, up to your **Max font** setting (48 px by default). Find notes sizing in the same dialog. For very long notes, turn Auto-fit off to edit or scroll within the notes field without moving the workspace.
 
+## Install on Linux
+Replace `stable` with `beta` for pre-releases. Debian/Ubuntu:
+```sh
+sudo install -d /etc/apt/keyrings
+sudo curl -fsSL https://anisabdellatif.github.io/pdfpresent/pdfpresent.asc -o /etc/apt/keyrings/pdfpresent.asc
+echo 'deb [signed-by=/etc/apt/keyrings/pdfpresent.asc] https://anisabdellatif.github.io/pdfpresent/apt/stable ./' | sudo tee /etc/apt/sources.list.d/pdfpresent.list
+sudo apt update && sudo apt install pdf-present
+```
+Fedora/openSUSE (`/etc/yum.repos.d/pdfpresent.repo`):
+```ini
+[pdfpresent]
+name=PDFPresent
+baseurl=https://anisabdellatif.github.io/pdfpresent/rpm/stable
+enabled=1
+gpgcheck=0
+repo_gpgcheck=1
+gpgkey=https://anisabdellatif.github.io/pdfpresent/pdfpresent.asc
+```
+then `sudo dnf install pdf-present`. Updates arrive with `apt upgrade` / `dnf upgrade`. The AppImage from the release page updates itself instead.
+
 ## Build installers
 
 After staging PDFium, run:
@@ -45,7 +65,7 @@ After staging PDFium, run:
 npm exec --yes --package=@tauri-apps/cli@2.11.4 -- tauri build --features desktop -- --locked
 ```
 
-Bundles are written to the Cargo target directory under `release/bundle`: **DEB/AppImage** on Linux, **MSI/NSIS** on Windows, **APP/DMG** on macOS. PDFium and its license are included. GitHub Actions checks and builds installers on all three platforms; `v*` tags trigger release builds. macOS builds from `dev` and `v*` tags are Developer ID signed and notarized (see `docs/releasing.md`); other macOS builds, Windows and Linux builds are unsigned, so Windows SmartScreen may warn.
+Bundles are written to the Cargo target directory under `release/bundle`: **DEB/RPM/AppImage** on Linux, **MSI/NSIS** on Windows, **APP/DMG** on macOS. PDFium and its license are included. GitHub Actions checks and builds installers on all three platforms; `v*` tags trigger release builds. macOS builds from `dev` and `v*` tags are Developer ID signed and notarized (see `docs/releasing.md`); other macOS builds, Windows and Linux builds are unsigned, so Windows SmartScreen may warn.
 
 ## Verify
 

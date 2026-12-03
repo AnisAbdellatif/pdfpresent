@@ -13,6 +13,11 @@ The app checks `https://anisabdellatif.github.io/pdfpresent/<channel>/latest.jso
 One-time setup: the repo must be public (installed apps fetch assets and feeds unauthenticated), Pages enabled (Settings > Pages > branch `gh-pages`, `/`), and `TAURI_SIGNING_PRIVATE_KEY` + `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` set in the `release` environment (`gh secret set NAME --env release < file`). Back the key up outside CI: if it is lost, installed apps can never verify another update (rotation needs a bridge release signed with the old key that ships the new `pubkey`).
 First test by hand: install beta N, publish beta N+1, confirm the prompt, install and relaunch. Layout dialog > Updates has the channel switch (stored as `update-channel` in the app config dir) and a manual check. Switching to stable never downgrades: it waits for a newer stable.
 
+## Linux package repositories
+Besides the AppImage, each release publishes GPG-signed apt and rpm repositories on Pages, so `apt upgrade` / `dnf upgrade` update the app (the in-app updater stays AppImage-only). The `feed` job runs `scripts/build-linux-repos.sh`, which writes `apt/<channel>/`, `rpm/<channel>/` and `pdfpresent.asc` into the feed; `publish` replaces those directories on `gh-pages`, so only the latest package per channel is kept. Channels follow the feeds: a stable release writes `beta` and `stable`, a beta writes `beta` only. Pre-release versions sort after their stable in dpkg, so keep users on one channel's URL.
+One-time setup: create a signing key (`gpg --quick-gen-key 'PDFPresent releases <you@example.com>' ed25519 sign never`), then set `LINUX_REPO_GPG_PRIVATE_KEY` (`gpg --export-secret-keys --armor <id>`) and `LINUX_REPO_GPG_PASSPHRASE` (empty if none) in the `release` environment. Without the key the job skips the repos. Back the key up outside CI: if it is lost, users must re-trust a new one. rpm packages are unsigned (`gpgcheck=0`); only the repo metadata is signed (`repo_gpgcheck=1`).
+Package name is `pdf-present`, command `pdfpresent`; x86_64/amd64 only (CI builds on `ubuntu-24.04`).
+
 ## Beta (from `dev`)
 1. `scripts/set-version.sh X.Y.Z-beta.N`, commit, push `dev`, wait for green CI.
 2. Dry run: `gh workflow run release.yml --ref dev` (builds signed, publishes nothing).
