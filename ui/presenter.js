@@ -2,6 +2,7 @@ import { call, subscribe, createImageSlot, createRefresh } from './bridge.js';
 import { initLayoutEditor } from './layout-editor.js';
 import { initShortcuts } from './shortcuts.js';
 import { initSlideTarget } from './slide-target.js';
+import { initPdfNavigation } from './pdf-navigation.js';
 
 const $ = (id) => document.getElementById(id);
 const current = createImageSlot($('current'), report), next = createImageSlot($('next'), report);
@@ -63,10 +64,13 @@ const refresh = createRefresh(() => call('get_state'), (s) => {
     $('font').value = s.notes_font_px;
     $('notes').style.fontSize = `${s.notes_font_px}px`;
   }
+  updatePdfNavigation(s);
 });
 function setText(id, text) { if ($(id).textContent !== text) $(id).textContent = text; }
-async function intent(type, extra = {}) {
-  try { await command('dispatch', { intent: { type, ...extra } }); await refresh(); }
+async function intent(type, extra = {}, deckId) {
+  const args = { intent: { type, ...extra } };
+  if (deckId !== undefined) args.deckId = deckId;
+  try { await command('dispatch', args); await refresh(); }
   catch { /* Shown by command(). */ }
 }
 function updateOverviewSelection() {
@@ -157,6 +161,7 @@ window.addEventListener('keydown', (event) => {
 });
 initLayoutEditor();
 const updateSlideTarget = initSlideTarget($('slide-target'), (data) => intent('set_slide_target', data), fmt);
+const updatePdfNavigation = initPdfNavigation({ call, jump: (page, deckId) => intent('jump', { page }, deckId) });
 function clock() { $('clock').textContent = new Date().toLocaleTimeString(); }
 clock();
 subscribe(refresh).catch(report).then(refresh);

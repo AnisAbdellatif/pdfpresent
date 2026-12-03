@@ -7,7 +7,7 @@ use std::{
     time::Instant,
 };
 
-use presenter_core::{AudienceState, Intent, PdfDocument, PresenterState, Session};
+use presenter_core::{AudienceState, Intent, PdfDocument, PdfOutline, PresenterState, Session};
 use serde::Serialize;
 use tauri::{Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_dialog::DialogExt;
@@ -19,6 +19,21 @@ mod platform;
 struct Host {
     session: Mutex<Session>,
     opening: AtomicBool,
+}
+
+impl Host {
+    fn apply_intent(
+        &self,
+        deck_id: Option<u32>,
+        intent: Intent,
+        now: Instant,
+    ) -> Result<(), String> {
+        let mut session = self.session.lock().map_err(|_| "Session lock failed.")?;
+        if let Some(deck_id) = deck_id {
+            session.document(deck_id)?;
+        }
+        session.apply(intent, now)
+    }
 }
 
 type Shared = Arc<Host>;
@@ -203,12 +218,10 @@ async fn dispatch(
     app: tauri::AppHandle,
     host: tauri::State<'_, Shared>,
     intent: Intent,
+    deck_id: Option<u32>,
 ) -> Result<(), String> {
     presenter_only(window.label())?;
-    host.session
-        .lock()
-        .map_err(|_| "Session lock failed.")?
-        .apply(intent, Instant::now())?;
+    host.apply_intent(deck_id, intent, Instant::now())?;
     changed(&app);
     Ok(())
 }
@@ -262,6 +275,51 @@ async fn render_slide(
 }
 
 #[tauri::command]
+async fn get_outline(
+    window: WebviewWindow,
+    host: tauri::State<'_, Shared>,
+    deck_id: u32,
+) -> Result<PdfOutline, String> {
+    presenter_only(window.label())?;
+    let document = host
+        .session
+        .lock()
+        .map_err(|_| "Session lock failed.")?
+        .document(deck_id)?;
+    let outline = tauri::async_runtime::spawn_blocking(move || document.outline())
+        .await
+        .map_err(|error| error.to_string())??;
+    host.session
+        .lock()
+        .map_err(|_| "Session lock failed.")?
+        .document(deck_id)?;
+    Ok(outline)
+}
+
+#[tauri::command]
+async fn get_page_label(
+    window: WebviewWindow,
+    host: tauri::State<'_, Shared>,
+    deck_id: u32,
+    page: u32,
+) -> Result<Option<String>, String> {
+    presenter_only(window.label())?;
+    let document = host
+        .session
+        .lock()
+        .map_err(|_| "Session lock failed.")?
+        .document(deck_id)?;
+    let label = tauri::async_runtime::spawn_blocking(move || document.page_label(page))
+        .await
+        .map_err(|error| error.to_string())??;
+    host.session
+        .lock()
+        .map_err(|_| "Session lock failed.")?
+        .document(deck_id)?;
+    Ok(label)
+}
+
+#[tauri::command]
 fn audience_window(
     window: WebviewWindow,
     app: tauri::AppHandle,
@@ -290,6 +348,8 @@ pub fn run(path: Option<PathBuf>, context: tauri::Context<tauri::Wry>) -> Result
             dispatch,
             save_note,
             render_slide,
+            get_outline,
+            get_page_label,
             audience_window
         ])
         .setup(move |app| {
@@ -366,6 +426,40 @@ mod tests {
         public.blank = false;
         public.page = None;
         assert!(authorize_render("audience", 7, 3, &public).is_err());
+    }
+
+    #[test]
+    fn guarded_jump_requires_the_current_deck() {
+        let host = Host::default();
+        let now = Instant::now();
+        let jump = Intent::Jump { page: 2 };
+        assert_eq!(
+            host.apply_intent(Some(1), jump, now).unwrap_err(),
+            "No matching PDF is open"
+        );
+        assert_eq!(host.session.lock().unwrap().presenter(now).page, None);
+
+        let Some(library) = std::env::var_os("PDFIUM_TEST_LIBRARY") else {
+            return;
+        };
+        presenter_core::init_pdfium(std::path::Path::new(&library)).unwrap();
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../crates/presenter-core/tests/fixtures/two-pages.pdf");
+        let document = PdfDocument::open(&path).unwrap();
+        let deck_id = {
+            let mut session = host.session.lock().unwrap();
+            session.open(document, now).unwrap();
+            session.presenter(now).deck_id.unwrap()
+        };
+        assert_eq!(
+            host.apply_intent(Some(deck_id + 1), jump, now).unwrap_err(),
+            "No matching PDF is open"
+        );
+        assert_eq!(host.session.lock().unwrap().presenter(now).page, Some(1));
+        host.apply_intent(Some(deck_id), jump, now).unwrap();
+        assert_eq!(host.session.lock().unwrap().presenter(now).page, Some(2));
+        host.apply_intent(None, Intent::Previous, now).unwrap();
+        assert_eq!(host.session.lock().unwrap().presenter(now).page, Some(1));
     }
 
     #[test]

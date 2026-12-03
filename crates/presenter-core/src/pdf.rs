@@ -1,5 +1,6 @@
-use pdfium_render::prelude::{PdfColor, PdfRenderConfig, Pdfium};
+use pdfium_render::prelude::{PdfBookmark, PdfColor, PdfRenderConfig, Pdfium};
 use std::{
+    collections::HashMap,
     fs::File,
     io::Cursor,
     path::{Path, PathBuf},
@@ -33,6 +34,19 @@ pub fn init_pdfium(library: &Path) -> Result<(), String> {
         .map_err(|e| format!("Cannot load PDFium library: {e}"))?;
     *renderer = Some((library, Pdfium::new(bindings)));
     Ok(())
+}
+
+#[derive(Debug, serde::Serialize)]
+pub struct OutlineEntry {
+    pub title: String,
+    pub page: Option<u32>,
+    pub depth: u8,
+}
+
+#[derive(Debug, serde::Serialize)]
+pub struct PdfOutline {
+    pub entries: Vec<OutlineEntry>,
+    pub truncated: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -104,6 +118,94 @@ impl PdfDocument {
         Ok(png.into_inner())
     }
 
+    pub fn outline(&self) -> Result<PdfOutline, String> {
+        let reader = open_reader(&self.path)?;
+        let renderer = PDFIUM.lock().map_err(|_| "PDF renderer lock is poisoned")?;
+        let (_, pdfium) = renderer.as_ref().ok_or("PDF renderer is not initialized")?;
+        let document = pdfium
+            .load_pdf_from_reader(reader, None)
+            .map_err(|e| format!("Cannot read PDF: {e}"))?;
+        let pages = self
+            .pages
+            .min(u32::try_from(document.pages().len()).unwrap_or(0));
+        let mut depths: HashMap<PdfBookmark<'_>, u8> = HashMap::new();
+        let mut outline = PdfOutline {
+            entries: Vec::new(),
+            truncated: false,
+        };
+        // shortcut: outline visits at most 256 bookmarks; add paging if larger outlines need full navigation.
+        for (i, bookmark) in document.bookmarks().iter().take(257).enumerate() {
+            if i == 256 {
+                outline.truncated = true;
+                break;
+            }
+            let depth = bookmark
+                .parent()
+                .and_then(|parent| depths.get(&parent))
+                .map_or(0, |depth| depth.saturating_add(1).min(6));
+            depths.insert(bookmark.clone(), depth);
+
+            let index = if let Some(action) = bookmark.action() {
+                let Some(local) = action.as_local_destination_action() else {
+                    continue;
+                };
+                Some(local.destination().and_then(|dest| dest.page_index()))
+            } else {
+                bookmark.destination().map(|dest| dest.page_index())
+            };
+            let page = if let Some(index) = index {
+                let Some(page) = index
+                    .ok()
+                    .and_then(|index| u32::try_from(index).ok())
+                    .and_then(|index| index.checked_add(1))
+                    .filter(|&page| page <= pages)
+                else {
+                    continue;
+                };
+                Some(page)
+            } else {
+                None
+            };
+            let mut title: String = bookmark
+                .title()
+                .unwrap_or_default()
+                .trim()
+                .chars()
+                .take(120)
+                .collect();
+            if title.is_empty() {
+                let Some(page) = page else { continue };
+                title = format!("Slide {page}");
+            }
+            outline.entries.push(OutlineEntry { title, page, depth });
+        }
+        Ok(outline)
+    }
+
+    pub fn page_label(&self, page: u32) -> Result<Option<String>, String> {
+        if !(1..=self.pages).contains(&page) {
+            return Err("Page is outside the document".into());
+        }
+        let index = (page - 1)
+            .try_into()
+            .map_err(|_| "Page is outside the document")?;
+        let reader = open_reader(&self.path)?;
+        let renderer = PDFIUM.lock().map_err(|_| "PDF renderer lock is poisoned")?;
+        let (_, pdfium) = renderer.as_ref().ok_or("PDF renderer is not initialized")?;
+        let document = pdfium
+            .load_pdf_from_reader(reader, None)
+            .map_err(|e| format!("Cannot read PDF: {e}"))?;
+        let pdf_page = document
+            .pages()
+            .get(index)
+            .map_err(|e| format!("Cannot load PDF page: {e}"))?;
+        Ok(pdf_page
+            .label()
+            .map(str::trim)
+            .filter(|label| !label.is_empty() && *label != page.to_string())
+            .map(|label| label.chars().take(120).collect()))
+    }
+
     #[cfg(test)]
     pub(crate) fn fixture(path: PathBuf, pages: u32) -> Self {
         Self { path, pages }
@@ -168,6 +270,97 @@ mod tests {
             assert!(render_size(invalid, 100.0).is_err());
             assert!(render_size(100.0, invalid).is_err());
         }
+    }
+
+    #[test]
+    fn reads_only_local_outline_and_custom_labels() {
+        let Some(library) = std::env::var_os("PDFIUM_TEST_LIBRARY") else {
+            return;
+        };
+        init_pdfium(Path::new(&library)).unwrap();
+        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+        let plain = PdfDocument::open(&fixtures.join("two-pages.pdf")).unwrap();
+        let outline = plain.outline().unwrap();
+        assert!(outline.entries.is_empty() && !outline.truncated);
+        assert_eq!(plain.page_label(1).unwrap(), None);
+        assert_eq!(plain.page_label(2).unwrap(), None);
+
+        let deck = PdfDocument::open(&fixtures.join("navigation.pdf")).unwrap();
+        let outline = deck.outline().unwrap();
+        assert!(!outline.truncated);
+        let rows: Vec<_> = outline
+            .entries
+            .iter()
+            .map(|row| (row.title.as_str(), row.page, row.depth))
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                ("Part", None, 0),
+                ("Intro", Some(1), 1),
+                ("Recap", Some(2), 0)
+            ]
+        );
+        assert_eq!(deck.page_label(1).unwrap().as_deref(), Some("i"));
+        assert_eq!(deck.page_label(2).unwrap().as_deref(), Some("A-3"));
+        assert!(deck.page_label(0).is_err());
+        assert!(deck.page_label(3).is_err());
+    }
+
+    #[test]
+    fn outline_caps_visited_bookmarks() {
+        use std::fmt::Write as _;
+
+        let Some(library) = std::env::var_os("PDFIUM_TEST_LIBRARY") else {
+            return;
+        };
+        init_pdfium(Path::new(&library)).unwrap();
+        let (base, _) = include_str!("../tests/fixtures/two-pages.pdf")
+            .split_once("\nxref\n")
+            .unwrap();
+        let mut pdf = base.replace(
+            "/Type /Catalog /Pages 2 0 R",
+            "/Type /Catalog /Pages 2 0 R /Outlines 7 0 R",
+        );
+        pdf.push_str(
+            "\n7 0 obj\n<< /Type /Outlines /First 8 0 R /Last 264 0 R /Count 257 >>\nendobj\n",
+        );
+        for id in 8..=264 {
+            write!(
+                pdf,
+                "{id} 0 obj\n<< /Title (Bookmark {id}) /Parent 7 0 R /Dest [3 0 R /Fit]"
+            )
+            .unwrap();
+            if id > 8 {
+                write!(pdf, " /Prev {} 0 R", id - 1).unwrap();
+            }
+            if id < 264 {
+                write!(pdf, " /Next {} 0 R", id + 1).unwrap();
+            }
+            pdf.push_str(" >>\nendobj\n");
+        }
+        let xref = pdf.len();
+        let offsets: Vec<_> = pdf
+            .match_indices(" 0 obj\n")
+            .map(|(index, _)| pdf[..index].rfind('\n').unwrap() + 1)
+            .collect();
+        assert_eq!(offsets.len(), 264);
+        pdf.push_str("xref\n0 265\n0000000000 65535 f \n");
+        for offset in offsets {
+            writeln!(pdf, "{offset:010} 00000 n ").unwrap();
+        }
+        write!(
+            pdf,
+            "trailer\n<< /Size 265 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n"
+        )
+        .unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("large-outline.pdf");
+        std::fs::write(&path, pdf).unwrap();
+        let outline = PdfDocument::open(&path).unwrap().outline().unwrap();
+        assert!(outline.truncated);
+        assert_eq!(outline.entries.len(), 256);
+        assert_eq!(outline.entries.last().unwrap().title, "Bookmark 263");
     }
 
     #[test]

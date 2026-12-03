@@ -17,6 +17,7 @@ function presenter(platform, confirm = () => true) {
     createImageSlot: () => () => {}, createRefresh: () => async () => {}, initLayoutEditor() {}, setInterval() {}, console,
     initShortcuts: () => () => null,
     initSlideTarget: () => () => {},
+    initPdfNavigation: () => () => {},
   });
   return { calls, element, key(options = {}) {
     const event = { key: 'o', target: { closest: () => true }, preventDefault() { this.prevented = true; }, ...options };
