@@ -113,8 +113,8 @@ export function initLayoutEditor() {
     const audienceParent = !focus ? $('nav-audience-slot') : view.audience === 'pinned' ? nodes.rail : $('audience-dialog-slot');
     const summaryParent = focus ? audienceParent : $('status-band');
     if (audienceSummary.parentElement !== summaryParent) summaryParent.prepend(audienceSummary);
-    const controlsParent = focus && view.audience === 'popup' ? audienceParent : $('nav-audience-slot');
-    if (audienceControls.parentElement !== controlsParent) controlsParent.append(audienceControls);
+    // Black/freeze stay in the shared top bar in every layout.
+    if (audienceControls.parentElement !== $('nav-audience-slot')) $('nav-audience-slot').append(audienceControls);
     if (focus) {
       const pinned = [nodes.current, nodes.next, nodes.timing];
       if (view.audience === 'pinned') pinned.push(audienceSummary);

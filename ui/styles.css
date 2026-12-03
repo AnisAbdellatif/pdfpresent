@@ -76,9 +76,9 @@ progress { display: block; width: 100%; height: .4rem; margin-block: .6rem .45re
 .compact, #blank[aria-pressed=true], #freeze[aria-pressed=true] { color: var(--mode-ink, var(--ink)); border-color: var(--mode-line, var(--edge)); background: var(--mode-bg, var(--control)); }
 .compact:not([aria-haspopup]) { cursor: default; }
 .compact[aria-haspopup]::after { content: ' ▾'; }
-/* The status band already shows the timer, so the top button only opens settings. Notes focus hides the band. */
-[data-layout=focus] .timer-settings, body:not([data-layout=focus]) .timer-live { display: none; }
-body:not([data-layout=focus]) #timer-trigger { --mode-ink: var(--ink); --mode-line: var(--edge); --mode-bg: var(--control); }
+/* The top bar looks the same in every layout: the timer button only opens settings. */
+.timer-live, #focus-counter, .app-bar #audience-trigger { display: none; }
+#timer-trigger { --mode-ink: var(--ink); --mode-line: var(--edge); --mode-bg: var(--control); }
 #time-left, #status { color: var(--mode-ink, var(--ink)); }
 #audience-preview { border-color: var(--mode-line, var(--line)); }
 #audience-summary[data-visibility=hidden] #audience-preview { border-style: dashed; border-color: var(--edge); }
@@ -188,7 +188,7 @@ dd { margin: 0; font-size: 1.125rem; font-weight: 650; }
 [data-layout=standard] .current figcaption { grid-area: 1 / 1; }
 [data-layout=standard] #current-cue { grid-area: 1 / 2; align-self: start; margin: 0 0 .45rem; }
 [data-layout=standard] .current .frame { grid-area: 2 / 1 / 3 / 3; }
-[data-layout=focus] #status-band, body:not([data-layout=focus]) #focus-counter { display: none; }
+[data-layout=focus] #status-band { display: none; }
 #audience-dialog-slot #audience-summary { margin-bottom: .85rem; }
 #focus-rail > #audience-summary { padding: .5rem; background: var(--panel); border: 1px solid var(--line); border-radius: .75rem; }
 [data-layout=focus] #workspace { grid-template-columns: clamp(16rem, 32vw, 22rem) minmax(0, 1fr); }
