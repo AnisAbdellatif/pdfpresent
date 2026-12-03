@@ -73,6 +73,14 @@
         <button id="pause">Start timer</button>
         <button id="reset">Reset timer</button>
       </div>
+      <form id="slide-target">
+        <div class="controls">
+          <label>Slide target (seconds) <input type="number" min="1" max="86400" step="1" aria-describedby="slide-target-hint" disabled></label>
+          <button type="submit" disabled>Save</button>
+        </div>
+        <p id="slide-target-hint">Blank clears the target. Targets reset when you open a PDF.</p>
+        <p id="slide-target-readout">No slide target</p>
+      </form>
     </section>
   </main>
   <script type="module" src="presenter.js"></script>

@@ -3,7 +3,10 @@ use crate::{
     notes::{self, Notes},
 };
 use serde::{Deserialize, Serialize};
-use std::time::{Duration, Instant};
+use std::{
+    collections::BTreeMap,
+    time::{Duration, Instant},
+};
 
 #[derive(Clone, Copy, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -11,13 +14,24 @@ pub enum Intent {
     Next,
     Previous,
     Back,
-    Jump { page: u32 },
+    Jump {
+        page: u32,
+    },
     ToggleBlank,
     ToggleFreeze,
     ToggleTimer,
     ResetTimer,
-    SetTarget { seconds: u32 },
-    SetNotesFont { pixels: u32 },
+    SetTarget {
+        seconds: u32,
+    },
+    SetSlideTarget {
+        deck_id: u32,
+        page: u32,
+        seconds: Option<u32>,
+    },
+    SetNotesFont {
+        pixels: u32,
+    },
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -34,6 +48,8 @@ pub struct PresenterState {
     pub elapsed_seconds: u64,
     pub remaining_seconds: i64,
     pub slide_seconds: u64,
+    pub slide_target_seconds: Option<u32>,
+    pub slide_target_remaining_seconds: Option<i64>,
     pub target_seconds: u32,
     pub timer_running: bool,
     pub time_status: String,
@@ -57,6 +73,7 @@ pub struct Session {
     notes: Notes,
     settings: Settings,
     timer: Timer,
+    slide_targets: BTreeMap<u32, u32>,
 }
 
 struct Settings {
@@ -114,6 +131,7 @@ impl Session {
         self.previous = None;
         self.frozen_page = None;
         self.notes = notes;
+        self.slide_targets.clear();
         self.timer = Timer::default();
         Ok(())
     }
@@ -168,6 +186,24 @@ impl Session {
                 }
                 self.settings.target = seconds;
             }
+            Intent::SetSlideTarget {
+                deck_id,
+                page,
+                seconds,
+            } => {
+                let document = self.document(deck_id)?;
+                if !(1..=document.pages()).contains(&page) {
+                    return Err("Page is outside the document".into());
+                }
+                if let Some(seconds) = seconds {
+                    if !(1..=86_400).contains(&seconds) {
+                        return Err("Slide target must be 1–86400 seconds".into());
+                    }
+                    self.slide_targets.insert(page, seconds);
+                } else {
+                    self.slide_targets.remove(&page);
+                }
+            }
             Intent::SetNotesFont { pixels } => {
                 if !(12..=48).contains(&pixels) {
                     return Err("Notes font must be 12–48 pixels".into());
@@ -198,6 +234,15 @@ impl Session {
             .as_secs();
         let remaining_seconds =
             i64::from(self.settings.target) - elapsed_seconds.min(i64::MAX as u64) as i64;
+        let slide_seconds = self
+            .timer
+            .slide
+            .saturating_add(self.timer.active(now))
+            .as_secs();
+        let slide_target_seconds = self
+            .document
+            .as_ref()
+            .and_then(|_| self.slide_targets.get(&self.page).copied());
         PresenterState {
             deck_id: self.document.as_ref().map(|_| self.deck_id),
             title: self
@@ -217,11 +262,10 @@ impl Session {
             notes_font_px: self.settings.notes_font,
             elapsed_seconds,
             remaining_seconds,
-            slide_seconds: self
-                .timer
-                .slide
-                .saturating_add(self.timer.active(now))
-                .as_secs(),
+            slide_seconds,
+            slide_target_seconds,
+            slide_target_remaining_seconds: slide_target_seconds
+                .map(|target| i64::from(target) - (slide_seconds.min(i64::MAX as u64) as i64)),
             target_seconds: self.settings.target,
             timer_running: self.timer.since.is_some(),
             time_status: if remaining_seconds < 0 {
@@ -413,6 +457,129 @@ mod tests {
         session.open(second, now).unwrap();
         session.apply(Intent::Next, now).unwrap();
         assert_eq!(session.presenter(now).note, "persisted");
+    }
+
+    #[test]
+    fn slide_targets_validate_explicit_deck_page_and_seconds() {
+        let now = Instant::now();
+        let mut session = Session::default();
+        let set = |deck_id, page, seconds| Intent::SetSlideTarget {
+            deck_id,
+            page,
+            seconds,
+        };
+        assert_eq!(
+            session.apply(set(1, 1, Some(1)), now).unwrap_err(),
+            "No matching PDF is open"
+        );
+        assert!(session.slide_targets.is_empty());
+        let dir = tempfile::tempdir().unwrap();
+        session.open(document(dir.path(), "deck.pdf"), now).unwrap();
+        let deck_id = session.presenter(now).deck_id.unwrap();
+        session.apply(set(deck_id, 1, Some(1)), now).unwrap();
+        session.apply(set(deck_id, 2, Some(86_400)), now).unwrap();
+        for (intent, error) in [
+            (set(deck_id + 1, 1, None), "No matching PDF is open"),
+            (set(deck_id, 0, Some(1)), "Page is outside the document"),
+            (set(deck_id, 4, Some(1)), "Page is outside the document"),
+            (
+                set(deck_id, 1, Some(0)),
+                "Slide target must be 1–86400 seconds",
+            ),
+            (
+                set(deck_id, 2, Some(86_401)),
+                "Slide target must be 1–86400 seconds",
+            ),
+        ] {
+            assert_eq!(session.apply(intent, now).unwrap_err(), error);
+            assert_eq!(session.slide_targets, BTreeMap::from([(1, 1), (2, 86_400)]));
+        }
+        for json in [
+            serde_json::json!({"type":"set_slide_target", "deck_id":deck_id, "page":1, "seconds":45}),
+            serde_json::json!({"type":"set_slide_target", "deck_id":deck_id, "page":1, "seconds":null}),
+            serde_json::json!({"type":"set_slide_target", "deck_id":deck_id, "page":2}),
+        ] {
+            let expected = json["seconds"].as_u64().map(|seconds| seconds as u32);
+            let page = json["page"].as_u64().unwrap() as u32;
+            let intent = serde_json::from_value(json).unwrap();
+            session.apply(intent, now).unwrap();
+            assert_eq!(session.slide_targets.get(&page).copied(), expected);
+        }
+        let state = serde_json::to_value(session.presenter(now)).unwrap();
+        assert_eq!(
+            state.get("slide_target_seconds"),
+            Some(&serde_json::Value::Null)
+        );
+        assert_eq!(
+            state.get("slide_target_remaining_seconds"),
+            Some(&serde_json::Value::Null)
+        );
+        assert_eq!(
+            serde_json::to_value(session.audience()).unwrap(),
+            serde_json::json!({"deck_id":deck_id, "page":1, "blank":false})
+        );
+    }
+
+    #[test]
+    fn slide_target_tracks_active_visit_and_resets_only_on_successful_open() {
+        let dir = tempfile::tempdir().unwrap();
+        let deck = document(dir.path(), "deck.pdf");
+        let now = Instant::now();
+        let at = |seconds| now + Duration::from_secs(seconds);
+        let mut session = Session::default();
+        session.open(deck.clone(), now).unwrap();
+        let deck_id = session.presenter(now).deck_id.unwrap();
+        session
+            .apply(
+                Intent::SetSlideTarget {
+                    deck_id,
+                    page: 2,
+                    seconds: Some(5),
+                },
+                now,
+            )
+            .unwrap();
+        session.apply(Intent::Next, at(10)).unwrap();
+        for (second, remaining) in [(14, 1), (15, 0), (16, -1)] {
+            assert_eq!(
+                session.presenter(at(second)).slide_target_remaining_seconds,
+                Some(remaining)
+            );
+        }
+        session.apply(Intent::ToggleBlank, at(16)).unwrap();
+        session.apply(Intent::ToggleFreeze, at(16)).unwrap();
+        session.apply(Intent::ToggleTimer, at(16)).unwrap();
+        let paused = session.presenter(at(20));
+        assert_eq!(paused.slide_target_seconds, Some(5));
+        assert_eq!(paused.slide_target_remaining_seconds, Some(-1));
+        session.apply(Intent::ToggleTimer, at(21)).unwrap();
+        session.apply(Intent::Previous, at(22)).unwrap();
+        assert_eq!(
+            session.presenter(at(23)).slide_target_remaining_seconds,
+            None
+        );
+        session.apply(Intent::Next, at(24)).unwrap();
+        let revisit = session.presenter(at(26));
+        assert_eq!((revisit.elapsed_seconds, revisit.slide_seconds), (11, 2));
+        assert_eq!(revisit.slide_target_remaining_seconds, Some(3));
+        session.apply(Intent::ResetTimer, at(27)).unwrap();
+        assert_eq!(
+            session.presenter(at(28)).slide_target_remaining_seconds,
+            Some(5)
+        );
+
+        let sidecar = dir.path().join("deck.pdf.presenter.json");
+        assert!(!sidecar.exists());
+        std::fs::write(&sidecar, "broken JSON").unwrap();
+        assert!(session.open(deck.clone(), at(29)).is_err());
+        assert_eq!(session.presenter(at(29)).slide_target_seconds, Some(5));
+        std::fs::remove_file(sidecar).unwrap();
+        session.open(deck, at(30)).unwrap();
+        session.apply(Intent::Next, at(31)).unwrap();
+        let reopened = session.presenter(at(31));
+        assert_eq!(reopened.page, Some(2));
+        assert_eq!(reopened.slide_target_seconds, None);
+        assert_eq!(reopened.slide_target_remaining_seconds, None);
     }
 
     #[test]
