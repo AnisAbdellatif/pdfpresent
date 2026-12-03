@@ -536,7 +536,14 @@ fn audience_window(
 }
 
 pub fn run(path: Option<PathBuf>, context: tauri::Context<tauri::Wry>) -> Result<(), String> {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(all(feature = "e2e", debug_assertions))]
+    let builder = if std::env::var("PDFPRESENT_E2E").as_deref() == Ok("1") {
+        builder.plugin(tauri_plugin_wdio_webdriver::init())
+    } else {
+        builder
+    };
+    builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Arc::new(Host::default()))

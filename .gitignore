@@ -6,6 +6,7 @@
 .fastembed_cache/
 
 /target/
+/e2e-failure.png
 /src-tauri/gen/
 /src-tauri/pdfium/
 /src-tauri/.pdfium-*/

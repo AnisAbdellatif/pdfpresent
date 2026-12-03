@@ -60,6 +60,20 @@ node --test ui/tests/*.test.mjs
 
 `--check` loads the deck and notes and renders page 1 without a window. Password-protected PDFs are not supported. The app does not prevent display sleep; adjust system settings before presenting if needed.
 
+### Local desktop E2E
+
+After staging PDFium, start a fresh test instance in a graphical desktop session:
+
+```sh
+PDFPRESENT_E2E=1 cargo run --locked --features e2e -- crates/presenter-core/tests/fixtures/two-pages.pdf
+```
+
+In PowerShell, set `$env:PDFPRESENT_E2E = '1'` before running the `cargo` command. Once the app opens, run `node scripts/e2e-smoke.mjs` from a second terminal. The test clicks the real presenter UI and checks that both windows render the slide change. Restart the test instance before rerunning it. Failures save `e2e-failure.png` when the driver can capture a screenshot.
+
+Agents can use the same test or send [WebDriver commands](https://www.w3.org/TR/webdriver/) to `http://127.0.0.1:4445` (the window handles are `presenter` and `audience`). Set `TAURI_WEBDRIVER_PORT` in both terminals to use another port. In a VM, run both commands inside the guest; no port forwarding is needed.
+
+The listener requires a debug build, the non-default `e2e` feature, and `PDFPRESENT_E2E=1`. It is unauthenticated: use a trusted local machine or VM and test decks only, and close the test instance when done. Release builds never start it.
+
 See the [architecture and deferred features](docs/ARCHITECTURE.md) and [upstream feature inventory](FEATURES.md).
 
 [MIT](LICENSE)
