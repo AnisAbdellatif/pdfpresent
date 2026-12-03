@@ -43,7 +43,7 @@ After staging PDFium, run:
 npm exec --yes --package=@tauri-apps/cli@2.11.4 -- tauri build --features desktop -- --locked
 ```
 
-Bundles are written to the Cargo target directory under `release/bundle`: **DEB/AppImage** on Linux, **MSI/NSIS** on Windows, **APP/DMG** on macOS. PDFium and its license are included. GitHub Actions checks and builds installers on all three platforms; `v*` tags trigger release builds. The workflow does not use publisher signing certificates or notarize macOS builds. Windows SmartScreen and macOS Gatekeeper may warn or block launch.
+Bundles are written to the Cargo target directory under `release/bundle`: **DEB/AppImage** on Linux, **MSI/NSIS** on Windows, **APP/DMG** on macOS. PDFium and its license are included. GitHub Actions checks and builds installers on all three platforms; `v*` tags trigger release builds. macOS builds from `dev` and `v*` tags are Developer ID signed and notarized (see `docs/releasing.md`); other macOS builds, Windows and Linux builds are unsigned, so Windows SmartScreen may warn.
 
 ## Verify
 

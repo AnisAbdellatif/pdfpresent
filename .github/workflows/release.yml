@@ -3,30 +3,97 @@ name: Release
 on:
   push:
     tags: ['v*']
+  # Dry run: plans and builds (signed, from dev or a v* tag) and publishes nothing.
+  # Only works once this file is on the default branch.
+  workflow_dispatch:
 
-permissions:
-  contents: read
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      tag: ${{ steps.plan.outputs.tag }}
+      prerelease: ${{ steps.plan.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: plan
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [ "$REF_TYPE" = tag ]; then
+            tag=$REF_NAME
+            [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo "::error::bad tag $tag" >&2; exit 1; }
+            version=$(scripts/check-version.sh "$tag")
+          else
+            version=$(scripts/check-version.sh)   # dry run: the manifests are the truth
+            tag=v$version
+          fi
+          if [[ $version == *-* ]]; then prerelease=true; branch=dev; else prerelease=false; branch=main; fi
+          git fetch --no-tags origin "$branch"
+          # A dry run may come from a feature branch; only a tag must be on its branch.
+          if [ "$REF_TYPE" = tag ]; then
+            git merge-base --is-ancestor HEAD "origin/$branch" ||
+              { echo "::error::$tag is not on $branch: tag a commit of $branch" >&2; exit 1; }
+            # A draft from a failed run may be resumed; a published release is final.
+            if [ "$(gh release view "$tag" --json isDraft -q .isDraft 2>/dev/null)" = false ]; then
+              echo "::error::$tag is already released: fix forward with the next version" >&2; exit 1
+            fi
+          fi
+          {
+            echo "version=$version"
+            echo "tag=$tag"
+            echo "prerelease=$prerelease"
+          } >> "$GITHUB_OUTPUT"
+
   build:
+    needs: plan
     uses: ./.github/workflows/native.yml
+    secrets: inherit
+    permissions:
+      contents: read
+
   publish:
-    needs: build
+    # Only a pushed tag publishes; workflow_dispatch stops after the builds.
+    if: github.ref_type == 'tag'
+    needs: [plan, build]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           pattern: installers-*
-          path: installers
-      - name: Publish installers only after all native builds pass
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        run: cd dist && sha256sum -- * > SHA256SUMS
+      - name: GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.ref_name }}
-        shell: bash
+          TAG: ${{ needs.plan.outputs.tag }}
+          PRERELEASE: ${{ needs.plan.outputs.prerelease }}
         run: |
-          mapfile -d '' files < <(find installers -type f -print0)
-          test "${#files[@]}" -gt 0
-          gh release create "$TAG" --verify-tag --title "$TAG" --generate-notes "${files[@]}"
+          flag=()
+          [ "$PRERELEASE" = true ] && flag+=(--prerelease)
+          # Draft first, upload, then publish: a failed run leaves a resumable draft.
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --verify-tag --draft --title "$TAG" --generate-notes ${flag[@]+"${flag[@]}"}
+          fi
+          scripts/upload-release-assets.sh "$TAG" dist/*
+          gh release edit "$TAG" --draft=false
