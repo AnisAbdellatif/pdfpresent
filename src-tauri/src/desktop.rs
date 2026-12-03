@@ -299,12 +299,20 @@ async fn save_project(
                 return Ok(false);
             }
         }
+        let save = saving
+            .0
+            .session
+            .lock()
+            .map_err(|_| "Session lock failed.")?
+            .project_snapshot(deck_id, drafts)?;
+        // Write without the session lock so slide changes stay responsive.
+        let source = save.write(&path)?;
         saving
             .0
             .session
             .lock()
             .map_err(|_| "Session lock failed.")?
-            .save_project(deck_id, &path, drafts)?;
+            .finish_project_save(save, source);
         notify(&app, "presenter");
         Ok(true)
     })

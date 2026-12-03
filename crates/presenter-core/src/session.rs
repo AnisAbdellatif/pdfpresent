@@ -84,6 +84,26 @@ pub struct AudienceState {
     pub blank: bool,
 }
 
+/// A project save captured from a session, written outside the session lock.
+pub struct ProjectSave {
+    deck_id: u32,
+    document: PdfDocument,
+    notes: Notes,
+    slide_targets: BTreeMap<u32, u32>,
+    base_notes: Notes,
+}
+
+impl ProjectSave {
+    pub fn write(&self, path: &Path) -> Result<PathBuf, String> {
+        project::save(
+            path,
+            &self.document,
+            self.notes.clone(),
+            self.slide_targets.clone(),
+        )
+    }
+}
+
 #[derive(Default)]
 pub struct Session {
     document: Option<PdfDocument>,
@@ -194,16 +214,50 @@ impl Session {
         path: &Path,
         drafts: BTreeMap<u32, String>,
     ) -> Result<(), String> {
+        let save = self.project_snapshot(deck_id, drafts)?;
+        let source = save.write(path)?;
+        self.finish_project_save(save, source);
+        Ok(())
+    }
+
+    /// Captures what a project save writes, so hosts can write it without holding the session.
+    pub fn project_snapshot(
+        &self,
+        deck_id: u32,
+        drafts: BTreeMap<u32, String>,
+    ) -> Result<ProjectSave, String> {
         let document = self.document(deck_id)?;
         let mut notes = self.notes.clone();
         notes.extend(drafts);
-        let source = project::save(path, &document, notes.clone(), self.slide_targets.clone())?;
+        Ok(ProjectSave {
+            deck_id,
+            document,
+            notes,
+            slide_targets: self.slide_targets.clone(),
+            base_notes: self.notes.clone(),
+        })
+    }
+
+    /// Commits a written snapshot; edits made while it was being written win and stay dirty.
+    pub fn finish_project_save(&mut self, save: ProjectSave, source: PathBuf) {
+        if self.document.is_none() || self.deck_id != save.deck_id {
+            return;
+        }
         if self.is_project {
+            let mut notes = save.notes.clone();
+            for page in self.notes.keys().chain(save.base_notes.keys()) {
+                if self.notes.get(page) != save.base_notes.get(page) {
+                    match self.notes.get(page) {
+                        Some(text) => notes.insert(*page, text.clone()),
+                        None => notes.remove(page),
+                    };
+                }
+            }
             self.notes = notes;
             self.source_path = Some(source);
         }
-        self.project_dirty = false;
-        Ok(())
+        self.project_dirty = (self.is_project && self.notes != save.notes)
+            || self.slide_targets != save.slide_targets;
     }
 
     pub fn apply(&mut self, intent: Intent, now: Instant) -> Result<(), String> {
@@ -344,7 +398,19 @@ impl Session {
     ) -> Result<(), String> {
         let document = self.document(deck_id)?;
         let mut notes = self.notes.clone();
-        notes.extend(updates);
+        for (page, text) in updates {
+            if !(1..=document.pages()).contains(&page) {
+                return Err("Notes contain a page outside the document".into());
+            }
+            if text.trim().is_empty() {
+                notes.remove(&page);
+            } else {
+                notes.insert(page, text);
+            }
+        }
+        if notes == self.notes {
+            return Ok(());
+        }
         if self.is_project {
             notes::validate(&notes, document.pages())?;
             self.project_dirty |= notes != self.notes;
@@ -893,5 +959,64 @@ mod tests {
         assert_eq!(session.presenter(now).page, Some(1));
         session.apply(Intent::ToggleBlank, now).unwrap();
         assert_eq!(session.audience().page, Some(1));
+    }
+
+    #[test]
+    fn edits_during_project_write_win_and_stay_dirty() {
+        let now = Instant::now();
+        let dir = tempfile::tempdir().unwrap();
+        let mut session = Session::default();
+        session.open(document(dir.path(), "deck.pdf"), now).unwrap();
+        let id = session.presenter(now).deck_id.unwrap();
+        // Project decks need PDFium to open; flip the flag to exercise project semantics.
+        session.is_project = true;
+        session.save_note(id, 1, "one".into()).unwrap();
+        session.save_note(id, 2, "two".into()).unwrap();
+        let save = session
+            .project_snapshot(id, BTreeMap::from([(3, "draft".into())]))
+            .unwrap();
+        session.save_note(id, 1, "edited".into()).unwrap();
+        session.save_note(id, 2, String::new()).unwrap();
+        let path = dir.path().join("deck.pdfpresent");
+        let source = save.write(&path).unwrap();
+        session.finish_project_save(save, source.clone());
+        assert_eq!(
+            session.notes,
+            Notes::from([(1, "edited".into()), (3, "draft".into())])
+        );
+        assert_eq!(session.source_path(), Some(source.as_path()));
+        assert!(session.presenter(now).project_dirty);
+
+        let save = session.project_snapshot(id, BTreeMap::new()).unwrap();
+        let source = save.write(&path).unwrap();
+        session.finish_project_save(save, source);
+        assert!(!session.presenter(now).project_dirty);
+    }
+
+    #[test]
+    fn empty_note_removes_entry_without_creating_sidecar() {
+        let now = Instant::now();
+        let dir = tempfile::tempdir().unwrap();
+        let mut session = Session::default();
+        session.open(document(dir.path(), "deck.pdf"), now).unwrap();
+        let id = session.presenter(now).deck_id.unwrap();
+        let sidecar = dir.path().join("deck.pdf.presenter.json");
+        session.save_note(id, 1, "  \n".into()).unwrap();
+        assert!(!sidecar.exists());
+        assert!(session.save_note(id, 4, String::new()).is_err());
+        session.save_note(id, 1, "keep".into()).unwrap();
+        session.save_note(id, 2, "drop".into()).unwrap();
+        session.save_note(id, 2, " ".into()).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&sidecar).unwrap(),
+            r#"{"1":"keep"}"#
+        );
+
+        session.is_project = true;
+        session.save_note(id, 3, String::new()).unwrap();
+        assert!(!session.presenter(now).project_dirty);
+        session.save_note(id, 1, String::new()).unwrap();
+        assert!(session.notes.is_empty());
+        assert!(session.presenter(now).project_dirty);
     }
 }
