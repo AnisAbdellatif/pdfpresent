@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import vm from 'node:vm';
 
-const source = (await readFile(new URL('../presenter.js', import.meta.url), 'utf8')).replace(/^import .*;\n/gm, '');
+const source = (await readFile(new URL('../presenter.js', import.meta.url), 'utf8')).replace(/^import .*;\r?\n/gm, '');
 function presenter(platform, invoke) {
   const elements = new Map(), calls = [], handlers = {};
   const element = id => {
