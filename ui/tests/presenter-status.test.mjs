@@ -30,7 +30,7 @@ test('display choices retain a disconnected explicit selection and distinguish d
 test('shows the held public page, suppresses the preview on blackout or hidden windows, and preserves timer warnings', () => {
   const nodes = new Map(), frames = [];
   const element = id => {
-    if (!nodes.has(id)) nodes.set(id, { dataset: {}, setAttribute() {} });
+    if (!nodes.has(id)) nodes.set(id, { dataset: {}, pressed: {}, setAttribute(k, v) { if (k === 'aria-pressed') this.pressed = v; } });
     return nodes.get(id);
   };
   const image = (deck, page) => frames.push([deck, page]);
@@ -52,6 +52,7 @@ test('shows the held public page, suppresses the preview on blackout or hidden w
     renderStatus({ ...state, blank: true, frozen: true }, image);
     assert.equal(element('audience-headline').textContent, 'Black screen · freeze on underneath');
     assert.equal(element('current-cue').textContent, 'Audience sees black · freeze armed');
+    assert.equal(element('freeze').pressed, true);
     assert.match(element('audience-detail')?.textContent ?? '', /Choose Live/);
     renderStatus({ ...state, display_awake: 'unavailable' }, image);
     assert.match(element('audience-window-status').textContent, /Display sleep prevention unavailable/);

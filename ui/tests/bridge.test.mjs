@@ -118,3 +118,25 @@ test('a failed render hides the image and retries; navigation cancels the retry'
     assert.equal(requests.length, before);
   } finally { globalThis.setTimeout = realSet; globalThis.Image = RealImage; }
 });
+
+test('render retries are capped at two per key', async () => {
+  const timers = [], realSet = globalThis.setTimeout, RealImage = globalThis.Image;
+  globalThis.setTimeout = (fn) => timers.push(fn);
+  globalThis.Image = class { decode() { return Promise.reject(new Error('bad')); } };
+  const tick = () => new Promise(r => realSet(r, 0));
+  try {
+    const show = createImageSlot({ removeAttribute() {} }, () => {});
+    const start = requests.length;
+    const p = show(9, 1);
+    requests.at(-1).resolve([1]);
+    await p;
+    for (let i = 0; i < 3 && timers.length; i++) {
+      timers.shift()();
+      await tick();
+      requests.at(-1).resolve([1]);
+      await tick();
+    }
+    assert.equal(requests.length - start, 3);
+    assert.equal(timers.length, 0);
+  } finally { globalThis.setTimeout = realSet; globalThis.Image = RealImage; }
+});
