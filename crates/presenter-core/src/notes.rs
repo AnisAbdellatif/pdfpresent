@@ -56,14 +56,16 @@ pub(crate) fn load(pdf: &Path, pages: u32) -> Result<Notes, String> {
     Ok(notes)
 }
 
-pub(crate) fn save(pdf: &Path, pages: u32, notes: &Notes) -> Result<(), String> {
+pub(crate) fn save(pdf: &Path, pages: u32, previous: &Notes, notes: &Notes) -> Result<(), String> {
     validate(notes, pages)?;
     let bytes = serde_json::to_vec(notes).map_err(|e| format!("Cannot encode notes: {e}"))?;
     if bytes.len() > MAX_FILE {
         return Err("Notes sidecar exceeds 4 MiB".into());
     }
-    // Refuse to replace an externally damaged sidecar, even after this deck was opened.
-    load(pdf, pages)?;
+    // shortcut: detect completed external edits; add file locking if simultaneous writers are supported.
+    if &load(pdf, pages)? != previous {
+        return Err("Notes changed on disk; reopen the PDF before saving".into());
+    }
     let path = sidecar(pdf);
     let mut temp =
         tempfile::NamedTempFile::new_in(path.parent().ok_or("Notes path has no parent")?)
@@ -87,18 +89,22 @@ mod tests {
         assert!(load(&pdf, 2).unwrap().is_empty());
         assert!(!sidecar(&pdf).exists());
         let mut notes = Notes::from([(1, "plain <script> text".into())]);
-        save(&pdf, 2, &notes).unwrap();
-        assert_eq!(load(&pdf, 2).unwrap(), notes);
+        save(&pdf, 2, &Notes::new(), &notes).unwrap();
+        let previous = load(&pdf, 2).unwrap();
+        assert_eq!(previous, notes);
         notes.insert(1, "a".repeat(MAX_NOTE));
-        save(&pdf, 2, &notes).unwrap();
+        assert!(save(&pdf, 2, &Notes::new(), &notes).is_err());
+        assert_eq!(load(&pdf, 2).unwrap(), previous);
+        save(&pdf, 2, &previous, &notes).unwrap();
         assert_eq!(load(&pdf, 2).unwrap(), notes);
+        let previous = notes.clone();
         notes.insert(2, "a".repeat(MAX_NOTE + 1));
-        assert!(save(&pdf, 2, &notes).is_err());
+        assert!(save(&pdf, 2, &previous, &notes).is_err());
         assert_eq!(load(&pdf, 2).unwrap().len(), 1);
         for invalid in ["{", "[]", "{\"0\":\"bad\"}", "{\"3\":\"bad\"}", "{\"1\":7}"] {
             fs::write(sidecar(&pdf), invalid).unwrap();
             assert!(load(&pdf, 2).is_err(), "{invalid}");
-            assert!(save(&pdf, 2, &Notes::new()).is_err());
+            assert!(save(&pdf, 2, &Notes::new(), &Notes::new()).is_err());
             assert_eq!(fs::read_to_string(sidecar(&pdf)).unwrap(), invalid);
         }
         let file = File::create(sidecar(&pdf)).unwrap();
@@ -114,7 +120,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let pdf = dir.path().join("deck.pdf");
         let notes = (1..=22).map(|page| (page, "\0".repeat(MAX_NOTE))).collect();
-        assert!(save(&pdf, 22, &notes).is_err());
+        assert!(save(&pdf, 22, &Notes::new(), &notes).is_err());
         assert!(!sidecar(&pdf).exists());
     }
 
@@ -127,7 +133,7 @@ mod tests {
         fs::write(&target, "{}").unwrap();
         std::os::unix::fs::symlink(&target, sidecar(&pdf)).unwrap();
         assert!(load(&pdf, 1).is_err());
-        assert!(save(&pdf, 1, &Notes::new()).is_err());
+        assert!(save(&pdf, 1, &Notes::new(), &Notes::new()).is_err());
         assert_eq!(fs::read_to_string(target).unwrap(), "{}");
     }
 }

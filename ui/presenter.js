@@ -20,6 +20,7 @@ function fmt(seconds) {
 const refresh = createRefresh(() => call('get_state'), (s) => {
   const deckChanged = state?.deck_id !== s.deck_id, pageChanged = state?.page !== s.page;
   const settingsChanged = state?.target_seconds !== s.target_seconds || state?.notes_font_px !== s.notes_font_px;
+  const noteChanged = state?.note !== s.note;
   state = s;
   if (deckChanged) {
     drafts.clear();
@@ -43,6 +44,7 @@ const refresh = createRefresh(() => call('get_state'), (s) => {
       else updateOverviewSelection();
     }
   }
+  if (noteChanged && !drafts.has(noteKey)) $('notes').value = s.note;
   setText('output', s.blank ? 'Audience output: black' : s.frozen ? 'Audience output: frozen' : s.page ? 'Audience output: live' : 'No slide');
   setText('elapsed', fmt(s.elapsed_seconds));
   setText('remaining', fmt(s.remaining_seconds));

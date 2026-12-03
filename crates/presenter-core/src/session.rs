@@ -185,7 +185,7 @@ impl Session {
         }
         let mut notes = self.notes.clone();
         notes.insert(page, text);
-        notes::save(document.path(), document.pages(), &notes)?;
+        notes::save(document.path(), document.pages(), &self.notes, &notes)?;
         self.notes = notes;
         Ok(())
     }
