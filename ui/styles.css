@@ -68,6 +68,9 @@ progress { display: block; width: 100%; height: .4rem; margin-block: .6rem .45re
 .compact, #blank[aria-pressed=true], #freeze[aria-pressed=true] { color: var(--mode-ink, var(--ink)); border-color: var(--mode-line, var(--edge)); background: var(--mode-bg, var(--control)); }
 .compact:not([aria-haspopup]) { cursor: default; }
 .compact[aria-haspopup]::after { content: ' ▾'; }
+/* The status band already shows the timer, so the top button only opens settings. Notes focus hides the band. */
+[data-layout=focus] .timer-settings, body:not([data-layout=focus]) .timer-live { display: none; }
+body:not([data-layout=focus]) #timer-trigger { --mode-ink: var(--ink); --mode-line: var(--edge); --mode-bg: var(--control); }
 #time-left, #status { color: var(--mode-ink, var(--ink)); }
 #audience-preview { border-color: var(--mode-line, var(--line)); }
 #audience-summary[data-visibility=hidden] #audience-preview { border-style: dashed; border-color: var(--edge); }
