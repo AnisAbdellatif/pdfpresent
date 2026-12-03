@@ -10,3 +10,4 @@
 /src-tauri/gen/
 /src-tauri/pdfium/
 /src-tauri/.pdfium-*/
+/e2e-screenshots/

@@ -542,7 +542,9 @@ pub fn run(path: Option<PathBuf>, context: tauri::Context<tauri::Wry>) -> Result
     let builder = tauri::Builder::default();
     #[cfg(all(feature = "e2e", debug_assertions))]
     let builder = if std::env::var("PDFPRESENT_E2E").as_deref() == Ok("1") {
-        builder.plugin(tauri_plugin_wdio_webdriver::init())
+        // The plugin's own `init()` stays silent without TAURI_WEBDRIVER_PORT, but the docs promise 4445.
+        let port = std::env::var("TAURI_WEBDRIVER_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(4445);
+        builder.plugin(tauri_plugin_wdio_webdriver::init_with_port(port))
     } else {
         builder
     };

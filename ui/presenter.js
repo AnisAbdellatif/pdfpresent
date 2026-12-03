@@ -46,7 +46,7 @@ const refresh = createRefresh(() => call('get_state'), (s) => {
     drafts.clear();
     setText('title', s.title || 'PDFPresent');
     $('empty-state').hidden = s.page != null;
-    for (const id of ['jump', 'overview-toggle', 'first', 'last']) $(id).disabled = s.page == null;
+    for (const id of ['jump', 'overview-toggle', 'back', 'first', 'last']) $(id).disabled = s.page == null;
     setText('target-import-status', '');
     setText('project-status', '');
   }
@@ -182,7 +182,9 @@ for (const [id, mode] of [['live', 'live'], ['freeze', 'frozen'], ['blank', 'bla
     if (!!state.frozen !== (mode === 'frozen')) await intent('toggle_freeze');
   };
 }
-for (const b of document.querySelectorAll('[data-intent]')) b.onclick = () => intent(b.dataset.intent);
+// First and Last are not backend intents: they are jumps to the ends of the deck.
+const jumpToEnd = (action) => intent('jump', { page: action === 'first' ? 1 : state.page_count });
+for (const b of document.querySelectorAll('[data-intent]')) b.onclick = () => ['first', 'last'].includes(b.dataset.intent) ? jumpToEnd(b.dataset.intent) : intent(b.dataset.intent);
 for (const b of document.querySelectorAll('[data-window]')) b.onclick = async () => {
   try { await call('audience_window', { action: b.dataset.window }); await refresh(); }
   catch (error) { report(error, 'Could not change audience window'); }
@@ -311,7 +313,7 @@ window.addEventListener('keydown', (event) => {
   event.preventDefault();
   if (event.repeat && !repeatableShortcuts.includes(action)) return;
   if (Object.hasOwn(presentationButtons, action)) $(presentationButtons[action]).click();
-  else if (action === 'first' || action === 'last') void intent('jump', { page: action === 'first' ? 1 : state.page_count });
+  else if (action === 'first' || action === 'last') void jumpToEnd(action);
   else void intent(action);
 });
 initLayoutEditor();

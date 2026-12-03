@@ -62,13 +62,14 @@ node --test ui/tests/*.test.mjs
 
 ### Local desktop E2E
 
-After staging PDFium, start a fresh test instance in a graphical desktop session:
+After staging PDFium, run the whole suite from the repo root in a graphical desktop session:
 
 ```sh
-PDFPRESENT_E2E=1 cargo run --locked --features e2e -- crates/presenter-core/tests/fixtures/two-pages.pdf
+node scripts/e2e/run.mjs          # full suite: navigation, shortcuts, audience window, notes, timer, layouts
+node scripts/e2e/run.mjs --smoke  # just the original slide-change smoke test
 ```
 
-In PowerShell, set `$env:PDFPRESENT_E2E = '1'` before running the `cargo` command. Once the app opens, run `node scripts/e2e-smoke.mjs` from a second terminal. The test clicks the real presenter UI and checks that both windows render the slide change. Restart the test instance before rerunning it. Failures save `e2e-failure.png` when the driver can capture a screenshot.
+It builds and starts a fresh `e2e` instance on a temporary copy of `two-pages.pdf`, clicks the real presenter UI, checks both windows, stops the app, and saves UI screenshots to `e2e-screenshots/` (`e2e-failure.png` when the smoke test fails). To drive an instance yourself, start it with `PDFPRESENT_E2E=1 cargo run --locked --features e2e -- <deck.pdf>` (PowerShell: set `$env:PDFPRESENT_E2E = '1'` first) and run `node --test scripts/e2e/suite.test.mjs` or `node scripts/e2e-smoke.mjs` in a second terminal; restart the instance before rerunning, and note the suite writes a notes sidecar beside the deck it is given.
 
 Agents can use the same test or send [WebDriver commands](https://www.w3.org/TR/webdriver/) to `http://127.0.0.1:4445` (the window handles are `presenter` and `audience`). Set `TAURI_WEBDRIVER_PORT` in both terminals to use another port. In a VM, run both commands inside the guest; no port forwarding is needed.
 
