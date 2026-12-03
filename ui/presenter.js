@@ -263,7 +263,7 @@ $('overview-next').onclick = () => { overviewStart += BATCH; renderOverview(); }
 const menus = [...document.querySelectorAll('details.menu')];
 for (const m of menus) m.ontoggle = () => { if (m.open) for (const o of menus) if (o !== m) o.open = false; };
 window.addEventListener('click', (e) => {
-  for (const m of menus) if (m.open && (!m.contains(e.target) || e.target.closest('.menu-list button'))) m.open = false;
+  for (const m of menus) if (m.open && (!m.contains(e.target) || e.target.closest('.menu-list > button'))) m.open = false;
 });
 window.addEventListener('keydown', (e) => {
   const m = menus.find((m) => m.open);

@@ -6,7 +6,7 @@ const WIDTHS = [[1, '1/4'], [2, '1/2'], [3, '3/4'], [4, 'Full']];
 const HEIGHTS = [['auto', 'Auto'], ['short', 'Short'], ['tall', 'Tall']];
 const VIEW_KEY = 'pdfpresent.presenter-view.v1';
 const presets = ['standard', 'focus', 'custom'];
-const popupKeys = ['audience', 'timer'];
+const popupKeys = ['audience'];
 
 export function viewPreference(value, fallback = 'standard') {
   return {
@@ -61,7 +61,6 @@ export function initLayoutEditor() {
       } else if (dialog.open) {
         popup.dismiss();
       } else {
-        popups[key === 'audience' ? 'timer' : 'audience'].dismiss();
         popup.open();
         $(`${key}-close`).focus();
       }

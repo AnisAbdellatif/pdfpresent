@@ -47,7 +47,60 @@
         <button id="blank" type="button" role="menuitemradio" aria-pressed="false" disabled>Black screen</button>
       </div>
     </details>
-    <button id="timer-trigger" class="compact" type="button" data-state="stopped" aria-haspopup="dialog" aria-expanded="false" aria-controls="timer-dialog"><span class="timer-live">Timing: <span id="timer-compact">Stopped</span></span><span class="timer-settings">Timer<span class="wide"> settings</span></span></button>
+    <details class="menu" id="timer-menu">
+      <summary id="timer-trigger" class="compact" data-state="stopped"><span class="timer-live">Timing: <span id="timer-compact">Stopped</span></span><span class="timer-settings">Timer<span class="wide"> settings</span></span></summary>
+      <div class="menu-list timer-panel">
+        <div class="controls">
+
+          <label>Target <input id="duration" type="number" min="1" max="1440" value="20" aria-label="Target time in minutes"> min</label>
+
+          <button id="pause" class="primary" type="button">Start timer</button>
+
+          <button id="reset" type="button">Reset</button>
+
+        </div>
+
+        <p id="status" data-state="stopped">Timer stopped</p>
+
+        <label class="detail"><input id="timer-auto-start" type="checkbox"> Start timer on first forward slide change</label>
+
+        <fieldset id="timing-warnings">
+
+          <legend>Warn when this much time remains</legend>
+
+          <div class="controls">
+
+            <label>Talk <input id="timing-warning-talk" type="number" min="1" max="100" step="1" value="25" required aria-label="Talk warning percentage"> %</label>
+
+            <label>Slide <input id="timing-warning-slide" type="number" min="1" max="100" step="1" value="25" required aria-label="Slide warning percentage"> %</label>
+
+          </div>
+
+        </fieldset>
+
+        <form id="slide-target">
+
+          <div class="controls">
+
+            <label>Slide target (seconds) <input type="number" min="1" max="86400" step="1" aria-describedby="slide-target-hint" disabled></label>
+
+            <button type="submit" disabled>Save</button>
+
+          </div>
+
+          <p id="slide-target-hint">Blank clears the target. Use Save Project to keep targets with the deck.</p>
+
+          <p id="slide-target-readout">No slide target</p>
+
+        </form>
+
+        <div class="controls">
+          <button id="import-targets" type="button" disabled>Import slide targets…</button>
+          <span id="target-import-status" class="detail" role="status"></span>
+        </div>
+
+      </div>
+    </details>
     <details class="menu">
       <summary>Menu</summary>
       <div class="menu-list">
@@ -223,33 +276,6 @@
   <dialog id="audience-dialog" class="details-dialog" aria-labelledby="audience-dialog-title">
     <div class="dialog-head"><h2 id="audience-dialog-title">Audience output</h2><button id="audience-close" type="button" autofocus>Close</button></div>
     <div id="audience-dialog-slot"></div>
-  </dialog>
-  <dialog id="timer-dialog" class="details-dialog" aria-labelledby="timer-dialog-title">
-    <div class="dialog-head"><h2 id="timer-dialog-title">Timing</h2><button id="timer-close" type="button" autofocus>Close</button></div>
-    <div class="controls">
-      <label>Target <input id="duration" type="number" min="1" max="1440" value="20" aria-label="Target time in minutes"> min</label>
-      <button id="pause" class="primary" type="button">Start timer</button>
-      <button id="reset" type="button">Reset</button>
-    </div>
-    <p id="status" data-state="stopped">Timer stopped</p>
-    <label class="detail"><input id="timer-auto-start" type="checkbox"> Start timer on first forward slide change</label>
-    <fieldset id="timing-warnings">
-      <legend>Warn when this much time remains</legend>
-      <div class="controls">
-        <label>Talk <input id="timing-warning-talk" type="number" min="1" max="100" step="1" value="25" required aria-label="Talk warning percentage"> %</label>
-        <label>Slide <input id="timing-warning-slide" type="number" min="1" max="100" step="1" value="25" required aria-label="Slide warning percentage"> %</label>
-      </div>
-    </fieldset>
-    <form id="slide-target">
-      <div class="controls">
-        <label>Slide target (seconds) <input type="number" min="1" max="86400" step="1" aria-describedby="slide-target-hint" disabled></label>
-        <button type="submit" disabled>Save</button>
-      </div>
-      <p id="slide-target-hint">Blank clears the target. Use Save Project to keep targets with the deck.</p>
-      <p id="slide-target-readout">No slide target</p>
-    </form>
-    <button id="import-targets" type="button" disabled>Import slide targets…</button>
-    <span id="target-import-status" class="detail" role="status"></span>
   </dialog>
   <script type="module" src="presenter.js"></script>
 </body>

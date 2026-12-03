@@ -113,7 +113,7 @@ body:has(#empty-state:not([hidden])) .app-bar :is(.bar-group, #nav-audience-slot
 .menu > summary:hover, .menu[open] > summary { border-color: var(--blue); box-shadow: inset 0 0 0 1px var(--blue); }
 .menu-list { position: absolute; z-index: 3; inset-block-start: calc(100% + .25rem); inset-inline-end: 0; display: grid; min-width: 12rem; padding: .3rem; border: 1px solid var(--edge); border-radius: .5rem; background: var(--panel); box-shadow: 0 .75rem 2rem rgb(0 0 0 / .45); }
 .bar-group .menu-list { inset-inline: 0 auto; }
-.menu-list button { display: flex; justify-content: space-between; gap: 1rem; border-color: transparent; background: none; text-align: start; white-space: nowrap; }
+.menu-list > button { display: flex; justify-content: space-between; gap: 1rem; border-color: transparent; background: none; text-align: start; white-space: nowrap; }
 #outline { position: absolute; z-index: 3; inset: calc(100% + .25rem) auto auto var(--gutter); padding: .5rem; border: 1px solid var(--edge); border-radius: .5rem; background: var(--panel); }
 #outline-list { width: min(16rem, 100%); }
 #empty-state { display: grid; align-content: center; justify-items: start; flex: 1; }
@@ -218,7 +218,8 @@ button.link:not(:disabled):hover { color: var(--ink); box-shadow: none; border-c
 #discard-detail { margin-block: .55rem .9rem; }
 .details-dialog { position: fixed; inset: 4.5rem var(--gutter) auto auto; margin: 0; z-index: 3; max-height: calc(100dvh - 5.5rem); }
 .details-dialog .dialog-head { margin-bottom: .75rem; }
-#timer-dialog { overflow-wrap: anywhere; }
+.timer-panel { gap: .6rem; width: min(26rem, calc(100vw - 2 * var(--gutter))); padding: .75rem; overflow-wrap: anywhere; }
+.timer-panel .controls { gap: .5rem .75rem; }
 
 .audience { height: 100vh; background: #000; overflow: hidden; }
 .audience img { display: block; width: 100%; height: 100%; object-fit: contain; }
@@ -242,3 +243,4 @@ button.link:not(:disabled):hover { color: var(--ink); box-shadow: none; border-c
 .menu-list #live[aria-pressed=true] { border-color: var(--edge); background: var(--control); }
 
 .icon-btn { display: inline-flex; align-items: center; justify-content: center; padding: 6px 10px; }
+.timer-panel label.detail { display: flex; align-items: center; gap: .5rem; }
