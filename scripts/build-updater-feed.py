@@ -71,6 +71,7 @@ def main():
     a.add_argument("--repo")
     a.add_argument("--out", type=pathlib.Path)
     a.add_argument("--keep-if-newer", type=pathlib.Path)
+    a.add_argument("--pubkey", help="base64 minisign public key (default: the one in tauri.conf.json)")
     args = a.parse_args()
     if args.self_test:
         return self_test()
@@ -81,8 +82,8 @@ def main():
         if key(existing) > key(args.version):
             print(f"{args.out}: kept, the feed already offers newer {existing}")
             return
-    conf = json.loads(pathlib.Path("src-tauri/tauri.conf.json").read_text())
-    feed = build(args.dist, args.version, args.tag, args.repo, conf["plugins"]["updater"]["pubkey"])
+    pubkey = args.pubkey or json.loads(pathlib.Path("src-tauri/tauri.conf.json").read_text())["plugins"]["updater"]["pubkey"]
+    feed = build(args.dist, args.version, args.tag, args.repo, pubkey)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(feed, indent=2) + "\n")
     print(f"{args.out}: {args.version}, {len(feed['platforms'])} platforms verified")

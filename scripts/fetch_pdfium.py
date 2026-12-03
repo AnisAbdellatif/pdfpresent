@@ -27,14 +27,18 @@ NOTICES = (
 )
 
 
-def host_asset():
-    system = {"Linux": "linux", "Windows": "win", "Darwin": "mac"}.get(platform.system())
-    machine = platform.machine().lower()
-    arch = {"amd64": "x64", "x86_64": "x64", "aarch64": "arm64", "arm64": "arm64"}.get(machine)
-    key = f"{system}-{arch}"
-    if key not in ASSETS:
-        raise ValueError(f"Unsupported host: {platform.system()} {machine}")
-    library = {"linux": "lib/libpdfium.so", "win": "bin/pdfium.dll", "mac": "lib/libpdfium.dylib"}[system]
+def host_asset(key=None):
+    """The host's asset, or `key`'s when cross-compiling (e.g. mac-x64 on an arm64 Mac)."""
+    if key is None:
+        system = {"Linux": "linux", "Windows": "win", "Darwin": "mac"}.get(platform.system())
+        machine = platform.machine().lower()
+        arch = {"amd64": "x64", "x86_64": "x64", "aarch64": "arm64", "arm64": "arm64"}.get(machine)
+        key = f"{system}-{arch}"
+        if key not in ASSETS:
+            raise ValueError(f"Unsupported host: {platform.system()} {machine}")
+    elif key not in ASSETS:
+        raise ValueError(f"Unknown platform {key}; expected one of {', '.join(ASSETS)}")
+    library = {"linux": "lib/libpdfium.so", "win": "bin/pdfium.dll", "mac": "lib/libpdfium.dylib"}[key.split("-")[0]]
     return key, library
 
 
@@ -101,6 +105,14 @@ def self_test():
             pass
         else:
             raise AssertionError("Accepted symlink")
+    assert host_asset("mac-x64") == ("mac-x64", "lib/libpdfium.dylib")
+    assert host_asset("win-x64") == ("win-x64", "bin/pdfium.dll")
+    try:
+        host_asset("mac-ppc")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Accepted unknown platform")
     print("PDFium staging self-test passed")
 
 
@@ -108,9 +120,10 @@ def main():
     if sys.argv[1:] == ["--self-test"]:
         self_test()
         return
-    if sys.argv[1:]:
-        raise ValueError("Usage: python3 -I scripts/fetch_pdfium.py [--self-test]")
-    key, library = host_asset()
+    args = sys.argv[1:]
+    if args and (len(args) != 2 or args[0] != "--platform"):
+        raise ValueError("Usage: python3 -I scripts/fetch_pdfium.py [--self-test | --platform KEY]")
+    key, library = host_asset(args[1] if args else None)
     destination = Path(__file__).resolve().parents[1] / "src-tauri/pdfium"
     data = download(key)
     with tempfile.TemporaryDirectory(prefix=".pdfium-", dir=destination.parent) as temporary:

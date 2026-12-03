@@ -6,12 +6,56 @@ on:
   pull_request:
     branches: [main, dev]
   workflow_call:
+    inputs:
+      skip_checks:
+        description: Only build the installers; the commit's push already ran the checks.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
+# Called from Release, github.workflow is "Release", so its builds never queue behind these.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  dedupe:
+    # main and dev share fast-forwarded commits: build a pushed commit once, whichever branch got it first.
+    # shortcut: a re-run of a skipped run skips again; dispatch Release or push a new commit to rebuild.
+    if: github.event_name == 'push' && github.ref_type == 'branch'
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+    outputs:
+      built: ${{ steps.check.outputs.built }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # An earlier run of this commit that passed or is still going.
+          count=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/native.yml/runs?head_sha=$GITHUB_SHA&event=push" \
+            --jq "[.workflow_runs[] | select(.id < $GITHUB_RUN_ID and (.status != \"completed\" or .conclusion == \"success\"))] | length")
+          if [ "$count" -gt 0 ]; then
+            echo "::notice::$GITHUB_SHA is already built by an earlier push run; skipping"
+            echo built=true >> "$GITHUB_OUTPUT"
+          fi
+
+  feed-smoke:
+    # The release feed scripts against throwaway keys: fails in a minute, not after the release matrix.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y minisign apt-utils createrepo-c gnupg rpm
+      - run: scripts/feed-smoke.sh
+
   native:
+    needs: dedupe
+    # dedupe is skipped outside branch pushes; only its "already built" verdict skips the build.
+    if: ${{ !cancelled() && needs.dedupe.outputs.built != 'true' }}
     strategy:
       fail-fast: false
       matrix:
@@ -20,8 +64,11 @@ jobs:
             platform: linux-x64
           - runner: windows-2022
             platform: win-x64
-          - runner: macos-15-intel
+          # Cross-compiled on Apple silicon: Intel runners are slow and often queue. The arm64 leg
+          # runs the macOS checks; this leg builds, then smoke-tests the bundle under Rosetta.
+          - runner: macos-15
             platform: mac-x64
+            target: x86_64-apple-darwin
           - runner: macos-15
             platform: mac-arm64
     runs-on: ${{ matrix.runner }}
@@ -33,6 +80,9 @@ jobs:
       # Updater (minisign) key: when set, installers get .sig files for the update feed.
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      CHECKS: ${{ !inputs.skip_checks && !matrix.target }}
+      TARGET: ${{ matrix.target }}
+      BUNDLE: ${{ matrix.target && format('target/{0}/release/bundle', matrix.target) || 'target/release/bundle' }}
     defaults:
       run:
         shell: bash
@@ -41,17 +91,43 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.platform }}
+          # Only branch pushes save (they run checks and release builds, a superset); others restore.
+          save-if: ${{ github.event_name == 'push' && (github.ref_name == 'main' || github.ref_name == 'dev') }}
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Linux package cache key
+        id: apt_key
+        if: runner.os == 'Linux'
+        run: echo "key=apt-$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+      # Cache the downloaded .debs (installs still run their scripts): a slow mirror once took 15 min.
+      - name: Linux package cache
+        if: runner.os == 'Linux'
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/apt-archives
+          key: ${{ steps.apt_key.outputs.key }}
+          restore-keys: apt-
       - name: Linux native dependencies
         if: runner.os == 'Linux'
+        timeout-minutes: 10
         run: |
+          archives="$RUNNER_TEMP/apt-archives"
+          mkdir -p "$archives/partial"
+          apt=(-o Dir::Cache::Archives="$archives" -o APT::Keep-Downloaded-Packages=true -o APT::Sandbox::User=root)
+          sudo rm -f /var/lib/man-db/auto-update  # skip the man-db rebuild on every install
           sudo apt-get update
-          sudo apt-get install -y build-essential pkg-config libwebkit2gtk-4.1-dev libxdo-dev libayatana-appindicator3-dev librsvg2-dev libglib2.0-bin patchelf libfuse2t64 xvfb xauth dbus-daemon
+          sudo apt-get install -y "${apt[@]}" build-essential pkg-config libwebkit2gtk-4.1-dev libxdo-dev libayatana-appindicator3-dev librsvg2-dev libglib2.0-bin patchelf libfuse2t64 xvfb xauth dbus-daemon
+          # Drop .debs the mirror no longer has, and apt's root-only lock so the cache can save the rest.
+          sudo apt-get autoclean "${apt[@]}"
+          sudo rm -rf "$archives/lock" "$archives/partial"
       - name: Stage verified PDFium
         run: |
           if [[ "$RUNNER_OS" == Windows ]]; then
@@ -60,7 +136,7 @@ jobs:
             library=pdfium.dll
           else
             python3 -I scripts/fetch_pdfium.py --self-test
-            python3 -I scripts/fetch_pdfium.py
+            python3 -I scripts/fetch_pdfium.py ${TARGET:+--platform ${{ matrix.platform }}}
             case "$RUNNER_OS" in
               Linux) library=libpdfium.so ;;
               macOS) library=libpdfium.dylib ;;
@@ -68,19 +144,21 @@ jobs:
             esac
           fi
           printf 'PDFIUM_TEST_LIBRARY=%s/src-tauri/pdfium/%s\n' "$GITHUB_WORKSPACE" "$library" >> "$GITHUB_ENV"
-      - name: Rust format, build, tests and lints
+      - name: Rust format, tests and lints
+        if: env.CHECKS == 'true'
         run: |
           cargo fmt --all -- --check
-          cargo build --locked --features desktop
           cargo test --locked --features desktop
           cargo clippy --locked --features desktop --all-targets -- -D warnings
       - name: UI tests
+        if: env.CHECKS == 'true'
         run: node --test ui/tests/*.test.mjs
       - name: Native renderer smoke
+        if: env.CHECKS == 'true'
         run: cargo run --locked --features desktop -- --check crates/presenter-core/tests/fixtures/two-pages.pdf
       - name: Linux two-window E2E smoke
         id: linux_e2e_smoke
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && env.CHECKS == 'true'
         timeout-minutes: 15
         run: |
           set -o pipefail
@@ -152,15 +230,22 @@ jobs:
           if [[ "$RUNNER_OS" == Windows && "$version" == *-* ]]; then args+=(--bundles nsis); fi
           # Tauri's default bundle set skips rpm on Debian-based runners.
           if [[ "$RUNNER_OS" == Linux ]]; then args+=(--bundles deb rpm appimage); fi
+          if [ -n "$TARGET" ]; then args+=(--target "$TARGET"); fi
           if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then args+=(--config '{"bundle":{"createUpdaterArtifacts":true}}'); fi
           npx --yes @tauri-apps/cli@2.13.0 build --features desktop ${args[@]+"${args[@]}"} -- --locked
       - name: Verify macOS signature and notarization
         if: runner.os == 'macOS' && env.HAS_SIGNING == 'true'
         run: |
-          app=$(ls -d target/release/bundle/macos/*.app)
+          app=$(ls -d "$BUNDLE"/macos/*.app)
           codesign --verify --deep --strict --verbose=2 "$app"
           xcrun stapler validate "$app"
           spctl -a -vvv -t exec "$app"
+      - name: Bundled x64 app smoke (Rosetta)
+        if: matrix.target == 'x86_64-apple-darwin'
+        run: |
+          arch -x86_64 /usr/bin/true 2>/dev/null || sudo softwareupdate --install-rosetta --agree-to-license
+          app=$(ls -d "$BUNDLE"/macos/*.app)
+          arch -x86_64 "$app"/Contents/MacOS/* --check crates/presenter-core/tests/fixtures/two-pages.pdf
       - name: Remove signing material
         if: always() && runner.os == 'macOS'
         run: |
@@ -169,7 +254,7 @@ jobs:
       - name: Archive macOS app with executable modes
         if: runner.os == 'macOS'
         run: |
-          cd target/release/bundle/macos
+          cd "$BUNDLE/macos"
           # Tauri's own updater archive has no platform in its name and would collide across
           # the two macOS legs; archive the .app ourselves and sign that for the update feed.
           rm -f PDFPresent.app.tar.gz PDFPresent.app.tar.gz.sig
@@ -184,13 +269,13 @@ jobs:
           name: installers-${{ matrix.platform }}
           if-no-files-found: error
           path: |
-            target/release/bundle/deb/*.deb
-            target/release/bundle/rpm/*.rpm
-            target/release/bundle/appimage/*.AppImage
-            target/release/bundle/msi/*.msi
-            target/release/bundle/nsis/*.exe
-            target/release/bundle/dmg/*.dmg
-            target/release/bundle/macos/*.app.tar.gz
-            target/release/bundle/appimage/*.AppImage.sig
-            target/release/bundle/nsis/*.exe.sig
-            target/release/bundle/macos/*.app.tar.gz.sig
+            ${{ env.BUNDLE }}/deb/*.deb
+            ${{ env.BUNDLE }}/rpm/*.rpm
+            ${{ env.BUNDLE }}/appimage/*.AppImage
+            ${{ env.BUNDLE }}/msi/*.msi
+            ${{ env.BUNDLE }}/nsis/*.exe
+            ${{ env.BUNDLE }}/dmg/*.dmg
+            ${{ env.BUNDLE }}/macos/*.app.tar.gz
+            ${{ env.BUNDLE }}/appimage/*.AppImage.sig
+            ${{ env.BUNDLE }}/nsis/*.exe.sig
+            ${{ env.BUNDLE }}/macos/*.app.tar.gz.sig
