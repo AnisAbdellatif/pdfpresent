@@ -2543,6 +2543,8 @@ dependencies = [
 name = "pdfpresent"
 version = "1.0.0"
 dependencies = [
+ "core-foundation 0.10.1",
+ "gio",
  "presenter-core",
  "serde",
  "serde_json",
@@ -2551,6 +2553,8 @@ dependencies = [
  "tauri-plugin-dialog",
  "tauri-plugin-updater",
  "tauri-plugin-wdio-webdriver",
+ "tokio",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

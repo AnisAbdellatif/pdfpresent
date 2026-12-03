@@ -1,6 +1,6 @@
 import { call, subscribe, createImageSlot, createRefresh } from './bridge.js';
 import { initLayoutEditor, dialogControls } from './layout-editor.js';
-import { fmt, initTimingWarnings, renderStatus, setText } from './presenter-status.js';
+import { fmt, initTimingWarnings, renderDisplays, renderStatus, setText } from './presenter-status.js';
 import { fileShortcutLabel, initShortcuts } from './shortcuts.js';
 import { initSlideTarget } from './slide-target.js';
 import { initPdfNavigation } from './pdf-navigation.js';
@@ -11,7 +11,7 @@ const $ = (id) => document.getElementById(id);
 const current = createImageSlot($('current'), report), next = createImageSlot($('next'), report);
 const audienceImage = createImageSlot($('audience-image'), report);
 const drafts = new Map(), thumbnails = [];
-let state, noteKey, thumbObserver, opening = false, saving = false, importing = false, savingProject = false, closing = false;
+let state, noteKey, thumbObserver, opening = false, saving = false, importing = false, savingProject = false, closing = false, showing = false;
 
 function report(error, title = 'Something went wrong', retry) {
   $('error-panel').hidden = !error;
@@ -29,6 +29,7 @@ function updateImportControls() {
   $('save-note').disabled = noDeck || saving || importing || savingProject;
   $('save-project').disabled = noDeck || saving || importing || savingProject || opening || closing;
   $('open').disabled = saving || importing || savingProject || opening || closing;
+  $('audience-show-black').disabled = state?.audience_visible !== false || showing || savingProject;
 }
 function noteStatus(text) {
   setText('note-status', text);
@@ -78,6 +79,7 @@ const refresh = createRefresh(() => call('get_state'), (s) => {
   }
   if (noteChanged && !drafts.has(noteKey)) $('notes').value = s.note;
   renderStatus(s, audienceImage, timingWarnings);
+  renderDisplays(s);
   updateSlideTarget(s);
   if (settingsChanged) {
     $('duration').value = s.target_seconds / 60;
@@ -174,20 +176,20 @@ $('jump').onkeydown = (e) => {
   if (e.key === 'Escape') $('jump').value = state?.page ?? '';
   if (e.key === 'Enter' || e.key === 'Escape') $('jump').blur();
 };
-// Show live, Freeze slide and Black screen are one choice: set each flag to match the picked mode.
+// Show live, Freeze slide and Black screen are one atomic choice.
 for (const [id, mode] of [['live', 'live'], ['freeze', 'frozen'], ['blank', 'black']]) {
-  $(id).onclick = async () => {
-    if (!state) return;
-    if (!!state.blank !== (mode === 'black')) await intent('toggle_blank');
-    if (!!state.frozen !== (mode === 'frozen')) await intent('toggle_freeze');
-  };
+  $(id).onclick = () => intent('set_output_mode', { mode }, state?.deck_id ?? undefined);
 }
 // First and Last are not backend intents: they are jumps to the ends of the deck.
 const jumpToEnd = (action) => intent('jump', { page: action === 'first' ? 1 : state.page_count });
 for (const b of document.querySelectorAll('[data-intent]')) b.onclick = () => ['first', 'last'].includes(b.dataset.intent) ? jumpToEnd(b.dataset.intent) : intent(b.dataset.intent);
 for (const b of document.querySelectorAll('[data-window]')) b.onclick = async () => {
-  try { await call('audience_window', { action: b.dataset.window }); await refresh(); }
+  const show = b.dataset.window === 'show_black' || (b.dataset.window === 'toggle' && state?.audience_visible === false);
+  if (show && (showing || savingProject || (b.dataset.window === 'show_black' && state?.audience_visible !== false))) return;
+  if (show) { showing = true; updateImportControls(); }
+  try { await call('audience_window', { action: b.dataset.window, displayId: show ? $('audience-display').value || null : null }); await refresh(); }
   catch (error) { report(error, 'Could not change audience window'); }
+  finally { if (show) { showing = false; updateImportControls(); } }
 };
 $('pause').onclick = () => intent('toggle_timer');
 $('reset').onclick = () => intent('reset_timer');

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { initTimingWarnings, renderStatus } from '../presenter-status.js';
+import { initTimingWarnings, renderDisplays, renderStatus } from '../presenter-status.js';
 import { viewPreference } from '../layout-editor.js';
 
 const state = {
@@ -9,6 +9,23 @@ const state = {
   frozen: true, blank: false, elapsed_seconds: 1142, target_seconds: 1200, remaining_seconds: 58,
   slide_seconds: 10, time_status: 'low', timer_paused: true, timer_running: false,
 };
+
+test('display choices retain a disconnected explicit selection and distinguish duplicate names', () => {
+  const select = { value: 'gone', options: [], replaceChildren(...options) { this.options = options; }, add(option) { this.options.push(option); } };
+  const previous = globalThis.document, oldOption = globalThis.Option;
+  globalThis.document = { getElementById: () => select };
+  globalThis.Option = class { constructor(text, value) { this.text = text; this.value = value; } };
+  try {
+    const snapshot = { displays: [{ id: 'one', name: 'Panel', width: 1920, height: 1080 }, { id: 'two', name: 'Panel', width: 1920, height: 1080 }] };
+    renderDisplays(snapshot);
+    const options = select.options;
+    renderDisplays(snapshot);
+    assert.equal(select.options, options);
+    assert.equal(select.value, 'gone');
+    assert.match(select.options[2].text, /Panel · 1920×1080 · 2/);
+    assert.equal(select.options[3].value, 'gone');
+  } finally { globalThis.document = previous; globalThis.Option = oldOption; }
+});
 
 test('shows the held public page, suppresses the preview on blackout or hidden windows, and preserves timer warnings', () => {
   const nodes = new Map(), frames = [];
@@ -32,13 +49,15 @@ test('shows the held public page, suppresses the preview on blackout or hidden w
     renderStatus({ ...state, blank: true, audience_page: null }, image);
     assert.equal(element('output').textContent, 'Black');
     assert.equal(element('audience-placeholder').hidden, true);
-    renderStatus({ ...state, audience_visible: false, display_count: 1, elapsed_seconds: 1260, remaining_seconds: -60, time_status: 'over' }, image);
+    renderStatus({ ...state, display_awake: 'unavailable' }, image);
+    assert.match(element('audience-window-status').textContent, /Display sleep prevention unavailable/);
+    renderStatus({ ...state, audience_visible: false, display_awake: 'idle', display_count: 1, elapsed_seconds: 1260, remaining_seconds: -60, time_status: 'over' }, image);
     assert.equal(element('audience-window-status').textContent, 'Window hidden');
     assert.equal(element('audience-placeholder').hidden, false);
     assert.equal(element('audience-swap').disabled, true);
     assert.equal(element('time-left').textContent, '−01:00');
     assert.equal(element('time-progress').value, 1200);
-    assert.deepEqual(frames, [[1, 5], [1, null], [1, null]]);
+    assert.deepEqual(frames, [[1, 5], [1, null], [1, 5], [1, null]]);
   } finally { if (prior === undefined) delete globalThis.document; else globalThis.document = prior; }
 });
 

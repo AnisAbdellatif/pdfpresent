@@ -152,7 +152,7 @@ function loadedPresenter() {
       return refresh = async () => render({ deck_id: 1, page: 2, page_count: 9, time_status: 'normal' });
     },
     initShortcuts(root) { assert.equal(root, settingsUi.root); return settingsUi.lookup; },
-    initLayoutEditor() {}, initUpdates() {}, initNotesFit: () => () => {}, initTimingWarnings() {}, dialogControls: () => ({}), setText() {}, fmt() {}, renderStatus() {},
+    initLayoutEditor() {}, initUpdates() {}, initNotesFit: () => () => {}, initTimingWarnings() {}, dialogControls: () => ({}), setText() {}, fmt() {}, renderStatus() {}, renderDisplays() {},
     initSlideTarget: () => () => {}, initPdfNavigation: () => () => {}, setInterval() {},
   });
   return { calls, refresh, key(key, { focused, ...options } = {}) {

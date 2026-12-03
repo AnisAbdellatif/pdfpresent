@@ -6,4 +6,4 @@ mod session;
 pub use project::Project;
 
 pub use pdf::{OutlineEntry, PdfDocument, PdfOutline, init_pdfium};
-pub use session::{AudienceState, Intent, PresenterState, Session};
+pub use session::{AudienceState, Intent, OutputMode, PresenterState, Session};

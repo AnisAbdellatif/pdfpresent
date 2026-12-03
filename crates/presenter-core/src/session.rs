@@ -10,6 +10,14 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OutputMode {
+    Live,
+    Frozen,
+    Black,
+}
+
 #[derive(Clone, Copy, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Intent {
@@ -21,6 +29,9 @@ pub enum Intent {
     },
     ToggleBlank,
     ToggleFreeze,
+    SetOutputMode {
+        mode: OutputMode,
+    },
     ToggleTimer,
     ResetTimer,
     SetTimerAutoStart {
@@ -221,6 +232,21 @@ impl Session {
                 }
             }
             Intent::ToggleBlank => self.blank = !self.blank,
+            Intent::SetOutputMode { mode } => match mode {
+                OutputMode::Live => {
+                    self.blank = false;
+                    self.frozen_page = None;
+                }
+                OutputMode::Black => {
+                    self.blank = true;
+                    self.frozen_page = None;
+                }
+                OutputMode::Frozen => {
+                    self.document.as_ref().ok_or("No PDF is open")?;
+                    self.blank = false;
+                    self.frozen_page.get_or_insert(self.page);
+                }
+            },
             Intent::ToggleFreeze => {
                 self.document.as_ref().ok_or("No PDF is open")?;
                 self.frozen_page = if self.frozen_page.is_some() {
@@ -526,6 +552,48 @@ mod tests {
         let intent: Intent = serde_json::from_str(r#"{"type":"jump","page":1}"#).unwrap();
         session.apply(intent, now).unwrap();
         assert_eq!(session.presenter(now).page, Some(1));
+    }
+
+    #[test]
+    fn output_mode_is_atomic_and_freeze_preserves_its_page() {
+        let now = Instant::now();
+        let mut session = Session::default();
+        let set = |mode| Intent::SetOutputMode { mode };
+        let frozen: Intent =
+            serde_json::from_str(r#"{"type":"set_output_mode","mode":"frozen"}"#).unwrap();
+        assert_eq!(session.apply(frozen, now).unwrap_err(), "No PDF is open");
+        assert!(!session.presenter(now).blank);
+        assert!(!session.presenter(now).frozen);
+        session.apply(set(OutputMode::Black), now).unwrap();
+        assert!(session.presenter(now).blank);
+        assert_eq!(session.audience().page, None);
+        assert!(session.apply(set(OutputMode::Frozen), now).is_err());
+        assert!(session.presenter(now).blank);
+        session.apply(set(OutputMode::Live), now).unwrap();
+
+        let dir = tempfile::tempdir().unwrap();
+        session.open(document(dir.path(), "deck.pdf"), now).unwrap();
+        session.apply(set(OutputMode::Frozen), now).unwrap();
+        assert_eq!(session.audience().page, Some(1));
+        session.apply(Intent::Next, now).unwrap();
+        session.apply(set(OutputMode::Frozen), now).unwrap();
+        assert_eq!(session.audience().page, Some(1));
+        session.apply(Intent::ToggleBlank, now).unwrap();
+        assert_eq!(session.audience().page, None);
+        session.apply(set(OutputMode::Live), now).unwrap();
+        let state = session.presenter(now);
+        assert_eq!(
+            (state.page, state.audience_page, state.blank, state.frozen),
+            (Some(2), Some(2), false, false)
+        );
+        session.apply(set(OutputMode::Frozen), now).unwrap();
+        assert_eq!(session.audience().page, Some(2));
+        session.apply(set(OutputMode::Black), now).unwrap();
+        assert!(session.presenter(now).blank);
+        assert!(!session.presenter(now).frozen);
+        session.apply(Intent::ToggleBlank, now).unwrap();
+        assert_eq!(session.audience().page, Some(2));
+        assert_eq!(serde_json::to_value(OutputMode::Black).unwrap(), "black");
     }
 
     #[test]

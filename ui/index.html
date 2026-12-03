@@ -41,7 +41,10 @@
     <details class="menu">
       <summary>Display</summary>
       <div class="menu-list" role="group" aria-label="Audience output">
+        <label for="audience-display">Show on display</label>
+        <select id="audience-display"><option value="">Auto</option></select>
         <button id="audience-toggle" type="button" data-window="toggle"><span id="audience-toggle-label">Audience window</span></button>
+        <button id="audience-show-black" type="button" data-window="show_black">Show black on this display</button>
         <button id="live" type="button" role="menuitemradio" aria-pressed="true" disabled>Show live</button>
         <button id="freeze" type="button" role="menuitemradio" aria-pressed="false" disabled>Freeze slide</button>
         <button id="blank" type="button" role="menuitemradio" aria-pressed="false" disabled>Black screen</button>

@@ -7,11 +7,12 @@ const source = (await readFile(new URL('../presenter.js', import.meta.url), 'utf
 const shortcutsSource = await readFile(new URL('../shortcuts.js', import.meta.url), 'utf8');
 const { defaultShortcuts, fileShortcutLabel, comboFromEvent } = await import(`data:text/javascript,${encodeURIComponent(shortcutsSource)}`);
 function presenter(platform, invoke, initial = {}) {
-  const elements = new Map(), calls = [], handlers = {}, events = {};
+  const elements = new Map(), calls = [], argsByCall = [], handlers = {}, events = {};
   let currentState = { deck_id: 1, page: 7, ...initial }, renderState;
   const element = id => {
     if (!elements.has(id)) elements.set(id, {
-      value: '', dataset: {}, setAttribute() {}, removeAttribute() {}, click() { return this.onclick(); },
+      dataset: { window: ({ 'audience-toggle': 'toggle', 'audience-show-black': 'show_black', 'audience-fullscreen': 'fullscreen', 'audience-swap': 'swap' })[id] },
+      value: '', setAttribute() {}, removeAttribute() {}, click() { return this.onclick(); },
       addEventListener(name, fn) { this[`on${name}`] = fn; },
       showModal() { this.open = true; },
       close(value) { this.open = false; this.returnValue = value; this.onclose(); },
@@ -19,13 +20,13 @@ function presenter(platform, invoke, initial = {}) {
     return elements.get(id);
   };
   vm.runInNewContext(source, {
-    document: { getElementById: element, querySelectorAll: () => [], querySelector: () => [...elements.values()].find(e => e.open) }, navigator: { platform },
+    document: { getElementById: element, querySelectorAll: selector => selector === '[data-window]' ? [element('audience-toggle'), element('audience-show-black'), element('audience-fullscreen'), element('audience-swap')] : [], querySelector: () => [...elements.values()].find(e => e.open) }, navigator: { platform },
     window: { addEventListener: (name, handler) => { handlers[name] = handler; } },
     dialogControls: () => ({}), fmt() {}, setText: (id, text) => { element(id).textContent = text; },
-    call: async (name, args) => { calls.push(name); return invoke?.(name, args); },
+    call: async (name, args) => { calls.push(name); argsByCall.push(args); return invoke?.(name, args); },
     subscribe: (handler, event = 'presentation-changed') => { events[event] = handler; return Promise.resolve(); },
     createImageSlot: () => () => {}, createRefresh: (_, render) => { renderState = render; return async () => render(currentState); },
-    initLayoutEditor() {}, initUpdates() {}, initNotesFit: () => () => {}, initTimingWarnings() {}, renderStatus() {}, setInterval() {}, console,
+    initLayoutEditor() {}, initUpdates() {}, initNotesFit: () => () => {}, initTimingWarnings() {}, renderStatus() {}, renderDisplays() {}, setInterval() {}, console,
     fileShortcutLabel,
     initShortcuts: (_, storage, mac, keys, changed) => {
       const bindings = { ...defaultShortcuts(mac), ...initial.bindings };
@@ -35,12 +36,26 @@ function presenter(platform, invoke, initial = {}) {
     initSlideTarget: () => () => {},
     initPdfNavigation: () => () => {},
   });
-  return { calls, element, events, state(update) { currentState = { ...currentState, ...update }; renderState(currentState); }, key(options = {}) {
+  return { calls, argsByCall, element, events, state(update) { currentState = { ...currentState, ...update }; renderState(currentState); }, key(options = {}) {
     const event = { key: 'o', target: { closest: () => true }, preventDefault() { this.prevented = true; }, ...options };
     handlers.keydown(event);
     return event;
   } };
 }
+
+test('stage choices dispatch one deck-scoped output mode and black works without a deck', async () => {
+  const dispatches = [];
+  const ui = presenter('Linux', (name, args) => { if (name === 'dispatch') dispatches.push(args); });
+  await tick();
+  for (const [id, mode] of [['freeze', 'frozen'], ['blank', 'black'], ['live', 'live']]) {
+    await ui.element(id).click();
+    assert.deepEqual(JSON.parse(JSON.stringify(dispatches.at(-1))), { intent: { type: 'set_output_mode', mode }, deckId: 1 });
+  }
+  assert.equal(dispatches.length, 3);
+  ui.state({ deck_id: null, page: null });
+  await ui.element('blank').click();
+  assert.deepEqual(JSON.parse(JSON.stringify(dispatches.at(-1))), { intent: { type: 'set_output_mode', mode: 'black' } });
+});
 
 test('native open shortcut uses platform modifier even when typing or no deck is loaded', () => {
   for (const [platform, modifier, other] of [['MacIntel', 'metaKey', 'ctrlKey'], ['Linux x86_64', 'ctrlKey', 'metaKey']]) {
@@ -130,6 +145,22 @@ test('imports pin the deck and slide and do not replace unsaved drafts', async (
   assert.deepEqual(imports, [[1, 7, 'notes'], [1, 7, 'slide_targets']]);
   assert.equal(ui.element('notes').value, 'Keep this draft');
   assert.equal(ui.element('target-import-status').textContent, 'Slide targets imported');
+});
+
+test('display selection survives refresh and is sent only on show; preflight blocks concurrent show', async () => {
+  let release;
+  const ui = presenter('Linux', name => name === 'audience_window' ? new Promise(resolve => { release = resolve; }) : undefined,
+    { audience_visible: false });
+  await tick();
+  ui.element('audience-display').value = 'physical-descriptor';
+  const first = ui.element('audience-show-black').click();
+  assert.equal(ui.element('audience-show-black').disabled, true);
+  await ui.element('audience-show-black').click();
+  assert.deepEqual(ui.calls, ['audience_window']);
+  assert.equal(JSON.stringify(ui.argsByCall[0]), JSON.stringify({ action: 'show_black', displayId: 'physical-descriptor' }));
+  release();
+  await first;
+  assert.equal(ui.element('audience-show-black').disabled, false);
 });
 
 const tick = () => new Promise(setImmediate);

@@ -5,7 +5,7 @@ edition = "2024"
 
 [features]
 default = []
-desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-dialog", "dep:tauri-plugin-updater", "dep:serde_json", "dep:serde"]
+desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-dialog", "dep:tauri-plugin-updater", "dep:serde_json", "dep:serde", "dep:tokio", "dep:core-foundation", "dep:windows-sys", "dep:gio"]
 e2e = ["desktop", "dep:tauri-plugin-wdio-webdriver"]
 
 [dependencies]
@@ -15,8 +15,18 @@ tauri = { version = "2", optional = true , features = [] }
 tauri-plugin-dialog = { version = "2", optional = true }
 tauri-plugin-updater = { version = "2", optional = true }
 serde_json = { version = "1", optional = true }
+tokio = { version = "1", features = ["sync", "time"], optional = true }
 # The published prerelease still uses the old GTK bindings; this revision supports Tauri 2.13.
 tauri-plugin-wdio-webdriver = { git = "https://github.com/webdriverio/desktop-mobile", rev = "0ee8b613b053234a6d3d5478bf45aa4aa9d4f58a", optional = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+core-foundation = { version = "=0.10.1", optional = true }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-sys = { version = "=0.61.2", features = ["Win32_Foundation", "Win32_System_Power", "Win32_System_Threading"], optional = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gio = { version = "=0.22.11", optional = true }
 
 [build-dependencies]
 tauri-build = { version = "2", optional = true , features = [] }

@@ -9,12 +9,38 @@ pub(super) struct DisplayState {
     audience_fullscreen: Option<bool>,
     audience_display: Option<String>,
     display_count: Option<usize>,
+    displays: Vec<DisplayChoice>,
+    display_awake: super::keep_awake::Status,
+}
+
+#[derive(Serialize)]
+struct DisplayChoice {
+    id: String,
+    name: String,
+    width: u32,
+    height: u32,
+}
+
+fn descriptor(monitor: &Monitor) -> String {
+    let p = monitor.position();
+    let s = monitor.size();
+    serde_json::to_string(&(monitor.name(), p.x, p.y, s.width, s.height)).unwrap()
+}
+
+fn unique_target<'a>(monitors: &'a [Monitor], id: &str) -> Result<&'a Monitor, String> {
+    let mut matching = monitors.iter().filter(|monitor| descriptor(monitor) == id);
+    let target = matching.next().ok_or("Selected display is disconnected.")?;
+    if matching.next().is_some() {
+        return Err("Selected display is ambiguous; choose another display.".into());
+    }
+    Ok(target)
 }
 
 #[derive(Default)]
 pub(super) struct Displays {
     presenter: Fullscreen,
     audience: Fullscreen,
+    awake: super::keep_awake::KeepAwake,
 }
 
 fn same_monitor(left: &Monitor, right: &Monitor) -> bool {
@@ -69,9 +95,27 @@ impl Displays {
         let monitors = presenter.available_monitors().ok();
         let mut state = DisplayState {
             display_count: monitors.as_ref().map(Vec::len),
+            displays: monitors
+                .as_deref()
+                .unwrap_or_default()
+                .iter()
+                .enumerate()
+                .map(|(index, monitor)| DisplayChoice {
+                    id: descriptor(monitor),
+                    name: monitor
+                        .name()
+                        .filter(|name| !name.is_empty())
+                        .cloned()
+                        .unwrap_or_else(|| format!("Display {}", index + 1)),
+                    width: monitor.size().width,
+                    height: monitor.size().height,
+                })
+                .collect(),
             ..DisplayState::default()
         };
         if let Some(audience) = presenter.app_handle().get_webview_window("audience") {
+            self.sync_awake(&audience);
+            state.display_awake = self.awake.status();
             state.audience_visible = audience.is_visible().ok();
             state.audience_fullscreen = self.audience.get(&audience).ok();
             state.audience_display =
@@ -96,31 +140,126 @@ impl Displays {
         state
     }
 
-    pub(super) fn hide(&self, audience: &WebviewWindow) -> tauri::Result<()> {
-        self.audience.set(audience, false)?;
-        audience.hide()
+    fn sync_awake(&self, audience: &WebviewWindow) {
+        match (audience.is_visible(), audience.is_minimized()) {
+            (Ok(visible), Ok(minimized)) => self.awake.set(visible && !minimized),
+            _ => self.awake.set(false),
+        }
     }
 
-    fn show(&self, presenter: &WebviewWindow, audience: &WebviewWindow) -> Result<(), String> {
-        let current = presenter.current_monitor().map_err(|e| e.to_string())?;
-        let monitors = presenter.available_monitors().map_err(|e| e.to_string())?;
-        let other = current.as_ref().and_then(|current| {
-            monitors
-                .iter()
-                .find(|monitor| !same_monitor(monitor, current))
-        });
-        self.audience
-            .set(audience, false)
-            .map_err(|e| e.to_string())?;
-        if let Some(monitor) = other.or(current.as_ref()).or(monitors.first()) {
-            move_to(audience, monitor).map_err(|e| e.to_string())?;
+    pub(super) fn stop_awake(&self) {
+        self.awake.set(false);
+    }
+
+    pub(super) fn hide(&self, audience: &WebviewWindow) -> tauri::Result<()> {
+        self.audience.set(audience, false)?;
+        audience.hide()?;
+        self.awake.set(false);
+        Ok(())
+    }
+
+    pub(super) fn is_visible(&self, app: &tauri::AppHandle) -> Result<bool, String> {
+        app.get_webview_window("audience")
+            .ok_or("Audience window is unavailable.".to_string())?
+            .is_visible()
+            .map_err(|e| e.to_string())
+    }
+
+    pub(super) fn show(
+        &self,
+        app: &tauri::AppHandle,
+        display_id: Option<&str>,
+        black: bool,
+    ) -> Result<(), String> {
+        let presenter = app
+            .get_webview_window("presenter")
+            .ok_or("Presenter window is unavailable.")?;
+        let audience = app
+            .get_webview_window("audience")
+            .ok_or("Audience window is unavailable.")?;
+        let result = (|| {
+            let current = presenter.current_monitor().map_err(|e| e.to_string())?;
+            let monitors = presenter.available_monitors().map_err(|e| e.to_string())?;
+            let target = if let Some(id) = display_id {
+                Some(unique_target(&monitors, id)?)
+            } else {
+                current
+                    .as_ref()
+                    .and_then(|current| {
+                        monitors
+                            .iter()
+                            .find(|monitor| !same_monitor(monitor, current))
+                    })
+                    .or(current.as_ref())
+                    .or(monitors.first())
+            }
+            .ok_or("No display is available.")?;
+            let secondary = current
+                .as_ref()
+                .is_some_and(|current| !same_monitor(current, target));
+            self.audience
+                .set(&audience, false)
+                .map_err(|e| e.to_string())?;
+            move_to(&audience, target).map_err(|e| e.to_string())?;
+            // Explicit live output must be on the chosen monitor before it becomes visible.
+            if let Some(id) = display_id {
+                let fresh = presenter.available_monitors().map_err(|e| e.to_string())?;
+                unique_target(&fresh, id)?;
+                // GTK reports the primary monitor for an unrealized window, not its placement.
+                let can_verify_hidden = !cfg!(target_os = "linux") || fresh.len() == 1;
+                if !black
+                    && (!can_verify_hidden
+                        || !audience
+                            .current_monitor()
+                            .ok()
+                            .flatten()
+                            .is_some_and(|actual| same_monitor(&actual, target)))
+                {
+                    return Err("Cannot confirm the selected display. Use Show black to check placement first.".into());
+                }
+            }
+            audience.show().map_err(|e| e.to_string())?;
+            if secondary {
+                #[cfg(target_os = "macos")]
+                self.audience
+                    .set(&audience, true)
+                    .map_err(|e| e.to_string())?;
+                #[cfg(not(target_os = "macos"))]
+                audience
+                    .set_fullscreen_on_monitor(target.position().cast::<f64>())
+                    .map_err(|e| e.to_string())?;
+            }
+            presenter.set_focus().map_err(|e| e.to_string())?;
+            Ok::<_, String>(
+                display_id.is_none()
+                    || audience
+                        .current_monitor()
+                        .ok()
+                        .flatten()
+                        .is_some_and(|actual| same_monitor(&actual, target)),
+            )
+        })();
+        match result {
+            Ok(matches_target) => {
+                self.sync_awake(&audience);
+                if matches_target {
+                    Ok(())
+                } else if black {
+                    Err("Cannot confirm the selected display. The audience output is black; check placement before going live.".into())
+                } else {
+                    if let Err(error) = self.hide(&audience) {
+                        eprintln!("Could not hide audience after failed placement: {error}");
+                    }
+                    Err("Audience display changed while opening. Use Show black to check placement first.".into())
+                }
+            }
+            Err(error) => {
+                if let Err(hide_error) = self.hide(&audience) {
+                    eprintln!("Could not hide audience after failed placement: {hide_error}");
+                }
+                Err(error)
+            }
         }
-        // Tao simple fullscreen uses the window's current NSScreen, so move before entering.
-        audience.show().map_err(|e| e.to_string())?;
-        self.audience
-            .set(audience, other.is_some())
-            .map_err(|e| e.to_string())?;
-        presenter.set_focus().map_err(|e| e.to_string())
     }
 
     pub(super) fn action(&self, app: &tauri::AppHandle, action: &str) -> Result<(), String> {
@@ -135,7 +274,7 @@ impl Displays {
                 if audience.is_visible().map_err(|e| e.to_string())? {
                     self.hide(&audience).map_err(|e| e.to_string())
                 } else {
-                    self.show(&presenter, &audience)
+                    Err("Show must use the black preflight.".into())
                 }
             }
             "fullscreen" => self

@@ -43,6 +43,19 @@ function renderPace(id, state) {
   setText(`${id}-pace`, { 'on-track': 'On track', low: 'Time running low', over: 'Over target' }[state] ?? '');
 }
 
+export function renderDisplays(s) {
+  const select = $('audience-display');
+  const selected = select.value;
+  const names = new Map();
+  for (const display of s.displays ?? []) names.set(display.name, (names.get(display.name) ?? 0) + 1);
+  const choices = [['Auto', ''], ...(s.displays ?? []).map((display, index) => [
+    `${display.name} · ${display.width}×${display.height}${names.get(display.name) > 1 ? ` · ${index + 1}` : ''}`, display.id])];
+  if (selected && !choices.some(([, id]) => id === selected)) choices.push(['Selected display disconnected', selected]);
+  if (choices.length === select.options.length && choices.every(([label, id], i) => select.options[i].text === label && select.options[i].value === id)) return;
+  select.replaceChildren(...choices.map(([label, id]) => new Option(label, id)));
+  select.value = selected;
+}
+
 export function renderStatus(s, audienceImage, warnings = { talk: WARNING_DEFAULT, slide: WARNING_DEFAULT }) {
   const mode = s.blank ? 'black' : s.frozen ? 'frozen' : s.page ? 'live' : 'noslide';
   const visibility = s.audience_visible === true ? 'visible' : s.audience_visible === false ? 'hidden' : 'unknown';
@@ -53,7 +66,7 @@ export function renderStatus(s, audienceImage, warnings = { talk: WARNING_DEFAUL
   const windowText = { visible: 'Window shown', hidden: 'Window hidden', unknown: 'Window status unavailable' }[visibility];
   for (const id of ['audience-summary', 'audience-trigger']) Object.assign($(id).dataset, { mode, visibility });
   setText('output', modeText);
-  setText('audience-window-status', windowText);
+  setText('audience-window-status', `${windowText}${visible && s.display_awake === 'unavailable' ? ' · Display sleep prevention unavailable' : ''}`);
   setText('audience-compact', `${modeText} · ${visibility === 'hidden' ? 'Hidden' : visible ? (publicPage ? `Slide ${publicPage}` : 'Window shown') : 'Window status unknown'}`);
   $('audience-placeholder').hidden = publicPage != null || (visible && s.blank);
   setText('audience-placeholder', visible ? 'No slide' : windowText);

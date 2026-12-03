@@ -5,7 +5,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
     time::Instant,
 };
@@ -18,6 +18,7 @@ use tauri::{Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 mod displays;
+mod keep_awake;
 mod platform;
 mod updater;
 
@@ -43,6 +44,61 @@ impl Host {
 }
 
 type Shared = Arc<Host>;
+
+#[derive(Default)]
+struct OutputGate(tokio::sync::Mutex<()>);
+
+#[derive(Default)]
+struct BlackReady {
+    sequence: AtomicU64,
+    pending: Mutex<Option<(u64, tokio::sync::oneshot::Sender<()>)>>,
+}
+
+struct PendingBlack<'a>(&'a BlackReady);
+
+impl Drop for PendingBlack<'_> {
+    fn drop(&mut self) {
+        self.0.cancel();
+    }
+}
+
+impl BlackReady {
+    fn begin(&self) -> Result<(u64, tokio::sync::oneshot::Receiver<()>), String> {
+        let token = self.sequence.fetch_add(1, Ordering::Relaxed) + 1;
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+        *self
+            .pending
+            .lock()
+            .map_err(|_| "Black acknowledgement lock failed.")? = Some((token, sender));
+        Ok((token, receiver))
+    }
+
+    fn ack(&self, label: &str, token: u64) -> Result<(), String> {
+        if label != "audience" {
+            return Err("This command is audience-only.".into());
+        }
+        let mut pending = self
+            .pending
+            .lock()
+            .map_err(|_| "Black acknowledgement lock failed.")?;
+        if !pending
+            .as_ref()
+            .is_some_and(|(expected, _)| *expected == token)
+        {
+            return Err("Black acknowledgement is stale.".into());
+        }
+        let (_, sender) = pending.take().unwrap();
+        sender
+            .send(())
+            .map_err(|_| "Black acknowledgement expired.".into())
+    }
+
+    fn cancel(&self) {
+        if let Ok(mut pending) = self.pending.lock() {
+            pending.take();
+        }
+    }
+}
 
 struct Opening(Shared);
 
@@ -265,6 +321,7 @@ fn request_presenter_exit(app: &tauri::AppHandle) {
 #[tauri::command]
 fn exit_presenter(window: WebviewWindow, app: tauri::AppHandle) -> Result<(), String> {
     presenter_only(window.label())?;
+    app.state::<BlackReady>().cancel();
     app.exit(0);
     Ok(())
 }
@@ -344,8 +401,18 @@ async fn dispatch(
     deck_id: Option<u32>,
 ) -> Result<(), String> {
     presenter_only(window.label())?;
-    host.apply_intent(deck_id, intent, Instant::now())?;
-    changed(&app);
+    if matches!(
+        intent,
+        Intent::SetOutputMode { .. } | Intent::ToggleBlank | Intent::ToggleFreeze
+    ) {
+        let _gate = app.state::<OutputGate>();
+        let _guard = _gate.0.lock().await;
+        host.apply_intent(deck_id, intent, Instant::now())?;
+        changed(&app);
+    } else {
+        host.apply_intent(deck_id, intent, Instant::now())?;
+        changed(&app);
+    }
     Ok(())
 }
 
@@ -526,14 +593,79 @@ async fn get_page_label(
 }
 
 #[tauri::command]
-fn audience_window(
+fn audience_black_ready(
+    window: WebviewWindow,
+    ready: tauri::State<'_, BlackReady>,
+    token: u64,
+) -> Result<(), String> {
+    ready.ack(window.label(), token)
+}
+
+#[tauri::command]
+async fn audience_window(
     window: WebviewWindow,
     app: tauri::AppHandle,
+    host: tauri::State<'_, Shared>,
     displays: tauri::State<'_, displays::Displays>,
     action: String,
+    display_id: Option<String>,
 ) -> Result<(), String> {
     presenter_only(window.label())?;
-    displays.action(&app, &action)?;
+    let gate = app.state::<OutputGate>();
+    let ready = app.state::<BlackReady>();
+    let _guard = gate.0.lock().await;
+    let showing = action == "show_black" || (action == "toggle" && !displays.is_visible(&app)?);
+    if action == "show_black" && displays.is_visible(&app)? {
+        return Err("Hide the audience before showing black.".into());
+    }
+    if showing {
+        if action == "show_black" {
+            host.apply_intent(
+                None,
+                Intent::SetOutputMode {
+                    mode: presenter_core::OutputMode::Black,
+                },
+                Instant::now(),
+            )?;
+            changed(&app);
+        }
+        if host
+            .session
+            .lock()
+            .map_err(|_| "Session lock failed.")?
+            .audience()
+            .blank
+        {
+            let (token, receiver) = ready.begin()?;
+            let _pending = PendingBlack(&ready);
+            let result = async {
+                app.emit_to("audience", "audience-black-preflight", token)
+                    .map_err(|e| e.to_string())?;
+                tokio::time::timeout(std::time::Duration::from_secs(3), receiver)
+                    .await
+                    .map_err(|_| "Audience black preflight timed out.".to_string())?
+                    .map_err(|_| "Audience black preflight was canceled.".to_string())?;
+                if displays.is_visible(&app)?
+                    || !host
+                        .session
+                        .lock()
+                        .map_err(|_| "Session lock failed.")?
+                        .audience()
+                        .blank
+                {
+                    return Err("Audience black preflight state changed.".into());
+                }
+                displays.show(&app, display_id.as_deref(), true)
+            }
+            .await;
+            notify(&app, "presenter");
+            return result;
+        } else {
+            displays.show(&app, display_id.as_deref(), false)?;
+        }
+    } else {
+        displays.action(&app, &action)?;
+    }
     notify(&app, "presenter");
     Ok(())
 }
@@ -556,6 +688,8 @@ pub fn run(path: Option<PathBuf>, context: tauri::Context<tauri::Wry>) -> Result
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Arc::new(Host::default()))
         .manage(displays::Displays::default())
+        .manage(OutputGate::default())
+        .manage(BlackReady::default())
         .on_window_event(|window, event| {
             if window.label() == "presenter"
                 && let tauri::WindowEvent::CloseRequested { api, .. } = event
@@ -576,6 +710,7 @@ pub fn run(path: Option<PathBuf>, context: tauri::Context<tauri::Wry>) -> Result
             get_outline,
             get_page_label,
             audience_window,
+            audience_black_ready,
             updater::get_update_channel,
             updater::set_update_channel,
             updater::check_for_updates
@@ -586,12 +721,14 @@ pub fn run(path: Option<PathBuf>, context: tauri::Context<tauri::Wry>) -> Result
                 WebviewWindowBuilder::new(app, "audience", WebviewUrl::App("audience.html".into()))
                     .title("Audience — PDFPresent")
                     .inner_size(960.0, 540.0)
+                    .background_color(tauri::window::Color(0, 0, 0, 255))
                     .visible(false)
                     .build()?;
             let hidden = audience.clone();
-            audience.on_window_event(move |event| {
-                if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+            audience.on_window_event(move |event| match event {
+                tauri::WindowEvent::CloseRequested { api, .. } => {
                     api.prevent_close();
+                    hidden.app_handle().state::<BlackReady>().cancel();
                     if let Err(error) = hidden
                         .app_handle()
                         .state::<displays::Displays>()
@@ -600,6 +737,11 @@ pub fn run(path: Option<PathBuf>, context: tauri::Context<tauri::Wry>) -> Result
                         eprintln!("Could not hide audience: {error}");
                     }
                 }
+                tauri::WindowEvent::Destroyed => hidden
+                    .app_handle()
+                    .state::<displays::Displays>()
+                    .stop_awake(),
+                _ => {}
             });
             if let Some(path) = path {
                 let handle = app.handle().clone();
@@ -625,6 +767,7 @@ pub fn run(path: Option<PathBuf>, context: tauri::Context<tauri::Wry>) -> Result
                 api.prevent_exit();
                 request_presenter_exit(app);
             }
+            tauri::RunEvent::Exit => app.state::<displays::Displays>().stop_awake(),
             #[cfg(target_os = "macos")]
             tauri::RunEvent::Opened { urls } => open_received(app, urls),
             _ => {}
@@ -635,6 +778,22 @@ pub fn run(path: Option<PathBuf>, context: tauri::Context<tauri::Wry>) -> Result
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn black_ack_rejects_wrong_window_stale_duplicate_and_cancelled_tokens() {
+        let ready = BlackReady::default();
+        let (first, receiver) = ready.begin().unwrap();
+        assert!(ready.ack("presenter", first).is_err());
+        assert!(ready.ack("audience", first + 1).is_err());
+        ready.ack("audience", first).unwrap();
+        assert!(receiver.blocking_recv().is_ok());
+        assert!(ready.ack("audience", first).is_err());
+        let (second, receiver) = ready.begin().unwrap();
+        assert!(second > first);
+        ready.cancel();
+        assert!(receiver.blocking_recv().is_err());
+        assert!(ready.ack("audience", second).is_err());
+    }
 
     #[test]
     fn display_status_is_flat_and_presenter_only() {
@@ -658,6 +817,8 @@ mod tests {
         ] {
             assert!(presenter.contains(&format!("\"{field}\":null")));
         }
+        assert!(presenter.contains("\"displays\":[]"));
+        assert!(presenter.contains("\"display_awake\":\"idle\""));
         assert!(!presenter.contains("\"display\":"));
         assert!(!presenter.contains("\"session\":"));
         let InvokeResponseBody::Json(audience) =

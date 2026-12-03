@@ -135,6 +135,29 @@ describe('audience window', () => {
     await ui.switchTo('presenter');
   });
 
+  test('hidden visible slide becomes black before Show black, then Live reveals only the current page', async () => {
+    await ui.switchTo('audience');
+    await ui.rendered('#slide');
+    await ui.switchTo('presenter');
+    await ui.click('#audience-toggle');
+    await ui.waitFor("return document.querySelector('#audience-summary').dataset.visibility === 'hidden'", 'audience window to hide');
+    await ui.click('#next-button');
+    await atPage(2);
+    const display = await ui.waitFor("return document.querySelector('#audience-display').options[1]?.value", 'a display choice');
+    await ui.fill('#audience-display', display, 'change');
+    await ui.menuClick('#audience-show-black');
+    await ui.waitFor("return document.querySelector('#audience-summary').dataset.visibility === 'visible' && document.querySelector('#audience-summary').dataset.mode === 'black'", 'black audience to show');
+    assert.equal(await ui.prop('#audience-image', 'hidden'), true);
+    await ui.switchTo('audience');
+    assert.equal(await ui.prop('#slide', 'hidden'), true);
+    await ui.switchTo('presenter');
+    await ui.menuClick('#live');
+    await ui.switchTo('audience');
+    await ui.rendered('#slide');
+    await ui.switchTo('presenter');
+    assert.equal(await page(), 2);
+  });
+
   test('black screen clears the audience image and Show live restores it', async () => {
     await ui.menuClick('#blank');
     await ui.waitFor("return document.querySelector('#blank').getAttribute('aria-pressed') === 'true'", 'black');
