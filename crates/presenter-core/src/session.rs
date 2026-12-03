@@ -1,0 +1,470 @@
+use crate::{
+    PdfDocument,
+    notes::{self, Notes},
+};
+use serde::{Deserialize, Serialize};
+use std::time::{Duration, Instant};
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Intent {
+    Next,
+    Previous,
+    Back,
+    Jump { page: u32 },
+    ToggleBlank,
+    ToggleFreeze,
+    ToggleTimer,
+    ResetTimer,
+    SetTarget { seconds: u32 },
+    SetNotesFont { pixels: u32 },
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct PresenterState {
+    pub deck_id: Option<u32>,
+    pub title: Option<String>,
+    pub page: Option<u32>,
+    pub next_page: Option<u32>,
+    pub page_count: u32,
+    pub blank: bool,
+    pub frozen: bool,
+    pub note: String,
+    pub notes_font_px: u32,
+    pub elapsed_seconds: u64,
+    pub remaining_seconds: i64,
+    pub slide_seconds: u64,
+    pub target_seconds: u32,
+    pub timer_running: bool,
+    pub time_status: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct AudienceState {
+    pub deck_id: Option<u32>,
+    pub page: Option<u32>,
+    pub blank: bool,
+}
+
+#[derive(Default)]
+pub struct Session {
+    document: Option<PdfDocument>,
+    deck_id: u32,
+    page: u32,
+    previous: Option<u32>,
+    blank: bool,
+    frozen_page: Option<u32>,
+    notes: Notes,
+    settings: Settings,
+    timer: Timer,
+}
+
+struct Settings {
+    target: u32,
+    notes_font: u32,
+}
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            target: 1200,
+            notes_font: 20,
+        }
+    }
+}
+
+struct Timer {
+    elapsed: Duration,
+    slide: Duration,
+    since: Option<Instant>,
+    armed: bool,
+}
+impl Default for Timer {
+    fn default() -> Self {
+        Self {
+            elapsed: Duration::ZERO,
+            slide: Duration::ZERO,
+            since: None,
+            armed: true,
+        }
+    }
+}
+impl Timer {
+    fn active(&self, now: Instant) -> Duration {
+        self.since
+            .and_then(|since| now.checked_duration_since(since))
+            .unwrap_or_default()
+    }
+    fn accrue(&mut self, now: Instant) {
+        let active = self.active(now);
+        self.elapsed = self.elapsed.saturating_add(active);
+        self.slide = self.slide.saturating_add(active);
+        if self.since.is_some() {
+            self.since = Some(now);
+        }
+    }
+}
+
+impl Session {
+    pub fn open(&mut self, document: PdfDocument, _now: Instant) -> Result<(), String> {
+        let notes = notes::load(document.path(), document.pages())?;
+        let deck_id = self.deck_id.checked_add(1).ok_or("Deck ID limit reached")?;
+        self.document = Some(document);
+        self.deck_id = deck_id;
+        self.page = 1;
+        self.previous = None;
+        self.frozen_page = None;
+        self.notes = notes;
+        self.timer = Timer::default();
+        Ok(())
+    }
+
+    pub fn apply(&mut self, intent: Intent, now: Instant) -> Result<(), String> {
+        match intent {
+            Intent::Next | Intent::Previous | Intent::Back | Intent::Jump { .. } => {
+                let pages = self.document.as_ref().ok_or("No PDF is open")?.pages();
+                let page = match intent {
+                    Intent::Next => self.page.saturating_add(1).min(pages),
+                    Intent::Previous => self.page.saturating_sub(1).max(1),
+                    Intent::Back => self.previous.unwrap_or(self.page),
+                    Intent::Jump { page } => page,
+                    _ => unreachable!(),
+                };
+                if !(1..=pages).contains(&page) {
+                    return Err("Page is outside the document".into());
+                }
+                if page != self.page {
+                    self.timer.accrue(now);
+                    self.timer.slide = Duration::ZERO;
+                    if page > self.page && self.timer.armed {
+                        self.timer.since = Some(now);
+                        self.timer.armed = false;
+                    }
+                    self.previous = Some(self.page);
+                    self.page = page;
+                }
+            }
+            Intent::ToggleBlank => self.blank = !self.blank,
+            Intent::ToggleFreeze => {
+                self.document.as_ref().ok_or("No PDF is open")?;
+                self.frozen_page = if self.frozen_page.is_some() {
+                    None
+                } else {
+                    Some(self.page)
+                };
+            }
+            Intent::ToggleTimer => {
+                self.timer.accrue(now);
+                self.timer.since = if self.timer.since.is_some() {
+                    None
+                } else {
+                    Some(now)
+                };
+                self.timer.armed = false;
+            }
+            Intent::ResetTimer => self.timer = Timer::default(),
+            Intent::SetTarget { seconds } => {
+                if !(60..=86_400).contains(&seconds) {
+                    return Err("Target must be 60–86400 seconds".into());
+                }
+                self.settings.target = seconds;
+            }
+            Intent::SetNotesFont { pixels } => {
+                if !(12..=48).contains(&pixels) {
+                    return Err("Notes font must be 12–48 pixels".into());
+                }
+                self.settings.notes_font = pixels;
+            }
+        }
+        Ok(())
+    }
+
+    pub fn save_note(&mut self, deck_id: u32, page: u32, text: String) -> Result<(), String> {
+        let document = self.document(deck_id)?;
+        if !(1..=document.pages()).contains(&page) {
+            return Err("Page is outside the document".into());
+        }
+        let mut notes = self.notes.clone();
+        notes.insert(page, text);
+        notes::save(document.path(), document.pages(), &notes)?;
+        self.notes = notes;
+        Ok(())
+    }
+
+    pub fn presenter(&self, now: Instant) -> PresenterState {
+        let elapsed_seconds = self
+            .timer
+            .elapsed
+            .saturating_add(self.timer.active(now))
+            .as_secs();
+        let remaining_seconds =
+            i64::from(self.settings.target) - elapsed_seconds.min(i64::MAX as u64) as i64;
+        PresenterState {
+            deck_id: self.document.as_ref().map(|_| self.deck_id),
+            title: self
+                .document
+                .as_ref()
+                .and_then(|document| document.path().file_name())
+                .map(|name| name.to_string_lossy().into_owned()),
+            page: self.document.as_ref().map(|_| self.page),
+            next_page: self
+                .document
+                .as_ref()
+                .and_then(|document| (self.page < document.pages()).then(|| self.page + 1)),
+            page_count: self.document.as_ref().map_or(0, PdfDocument::pages),
+            blank: self.blank,
+            frozen: self.frozen_page.is_some(),
+            note: self.notes.get(&self.page).cloned().unwrap_or_default(),
+            notes_font_px: self.settings.notes_font,
+            elapsed_seconds,
+            remaining_seconds,
+            slide_seconds: self
+                .timer
+                .slide
+                .saturating_add(self.timer.active(now))
+                .as_secs(),
+            target_seconds: self.settings.target,
+            timer_running: self.timer.since.is_some(),
+            time_status: if remaining_seconds < 0 {
+                "over"
+            } else if remaining_seconds <= 60 {
+                "low"
+            } else {
+                "normal"
+            }
+            .into(),
+        }
+    }
+
+    pub fn audience(&self) -> AudienceState {
+        AudienceState {
+            deck_id: self.document.as_ref().map(|_| self.deck_id),
+            page: self
+                .document
+                .as_ref()
+                .filter(|_| !self.blank)
+                .map(|_| self.frozen_page.unwrap_or(self.page)),
+            blank: self.blank,
+        }
+    }
+
+    pub fn document(&self, deck_id: u32) -> Result<PdfDocument, String> {
+        self.document
+            .as_ref()
+            .filter(|_| self.deck_id == deck_id)
+            .cloned()
+            .ok_or_else(|| "No matching PDF is open".into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn document(dir: &Path, name: &str) -> PdfDocument {
+        let path = dir.join(name);
+        std::fs::write(
+            &path,
+            b"test fixture; renderer is not used in session tests",
+        )
+        .unwrap();
+        PdfDocument::fixture(path, 3)
+    }
+    use std::path::Path;
+
+    #[test]
+    fn defaults_navigation_history_and_output() {
+        let now = Instant::now();
+        let mut session = Session::default();
+        let state = session.presenter(now);
+        assert_eq!(
+            (state.deck_id, state.page, state.page_count),
+            (None, None, 0)
+        );
+        assert_eq!((state.target_seconds, state.notes_font_px), (1200, 20));
+        assert_eq!(state.time_status, "normal");
+        assert!(!state.timer_running);
+        assert!(session.apply(Intent::Next, now).is_err());
+        let dir = tempfile::tempdir().unwrap();
+        session.open(document(dir.path(), "deck.pdf"), now).unwrap();
+        assert_eq!(session.presenter(now).next_page, Some(2));
+        session.apply(Intent::Previous, now).unwrap();
+        session.apply(Intent::Back, now).unwrap();
+        assert!(!session.presenter(now).timer_running);
+        session.apply(Intent::ToggleFreeze, now).unwrap();
+        session.apply(Intent::Next, now).unwrap();
+        assert_eq!(session.presenter(now).page, Some(2));
+        assert_eq!(session.audience().page, Some(1));
+        session.apply(Intent::ToggleBlank, now).unwrap();
+        assert_eq!(session.audience().page, None);
+        session.apply(Intent::Jump { page: 3 }, now).unwrap();
+        session.apply(Intent::Next, now).unwrap();
+        assert_eq!(session.presenter(now).next_page, None);
+        session.apply(Intent::Back, now).unwrap();
+        assert_eq!(session.presenter(now).page, Some(2));
+        session.apply(Intent::Back, now).unwrap();
+        assert_eq!(session.presenter(now).page, Some(3));
+        session.apply(Intent::ToggleBlank, now).unwrap();
+        assert_eq!(session.audience().page, Some(1));
+        session.apply(Intent::ToggleFreeze, now).unwrap();
+        assert_eq!(session.audience().page, Some(3));
+        for page in [0, 4, u32::MAX] {
+            assert!(session.apply(Intent::Jump { page }, now).is_err());
+        }
+        assert_eq!(session.presenter(now).page, Some(3));
+        let audience = serde_json::to_value(session.audience()).unwrap();
+        assert_eq!(audience.as_object().unwrap().len(), 3);
+        let intent: Intent = serde_json::from_str(r#"{"type":"jump","page":1}"#).unwrap();
+        session.apply(intent, now).unwrap();
+        assert_eq!(session.presenter(now).page, Some(1));
+    }
+
+    #[test]
+    fn timer_pause_navigation_reset_and_overrun() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut session = Session::default();
+        let now = Instant::now();
+        let at = |seconds| now + Duration::from_secs(seconds);
+        session.open(document(dir.path(), "deck.pdf"), now).unwrap();
+        session
+            .apply(Intent::SetTarget { seconds: 120 }, now)
+            .unwrap();
+        session.apply(Intent::Jump { page: 3 }, at(10)).unwrap();
+        assert_eq!(session.presenter(at(20)).elapsed_seconds, 10);
+        assert_eq!(session.presenter(at(20)).slide_seconds, 10);
+        session.apply(Intent::ToggleTimer, at(30)).unwrap();
+        session.apply(Intent::Previous, at(40)).unwrap();
+        assert_eq!(session.presenter(at(50)).elapsed_seconds, 20);
+        assert_eq!(session.presenter(at(50)).slide_seconds, 0);
+        session.apply(Intent::Next, at(55)).unwrap();
+        assert!(!session.presenter(at(55)).timer_running);
+        session.apply(Intent::ToggleTimer, at(60)).unwrap();
+        let low = session.presenter(at(100));
+        assert_eq!(
+            (
+                low.elapsed_seconds,
+                low.slide_seconds,
+                low.remaining_seconds
+            ),
+            (60, 40, 60)
+        );
+        assert_eq!(low.time_status, "low");
+        assert_eq!(session.presenter(at(160)).remaining_seconds, 0);
+        assert_eq!(session.presenter(at(161)).time_status, "over");
+        session.apply(Intent::ResetTimer, at(170)).unwrap();
+        let reset = session.presenter(at(190));
+        assert_eq!((reset.elapsed_seconds, reset.slide_seconds), (0, 0));
+        assert!(!reset.timer_running);
+        session.apply(Intent::Previous, at(200)).unwrap();
+        assert!(!session.presenter(at(200)).timer_running);
+        session.apply(Intent::Next, at(210)).unwrap();
+        assert_eq!(session.presenter(at(215)).elapsed_seconds, 5);
+    }
+
+    #[test]
+    fn notes_explicit_targets_and_failed_open_are_transactional() {
+        let dir = tempfile::tempdir().unwrap();
+        let now = Instant::now();
+        let mut session = Session::default();
+        let first = document(dir.path(), "first.pdf");
+        session.open(first.clone(), now).unwrap();
+        let first_id = session.presenter(now).deck_id.unwrap();
+        let sidecar = dir.path().join("first.pdf.presenter.json");
+        assert!(!sidecar.exists());
+        session.apply(Intent::Next, now).unwrap();
+        session
+            .save_note(first_id, 1, "note for previous page".into())
+            .unwrap();
+        assert!(session.presenter(now).note.is_empty());
+        session.apply(Intent::Previous, now).unwrap();
+        assert_eq!(session.presenter(now).note, "note for previous page");
+        assert!(session.save_note(first_id, 0, "bad".into()).is_err());
+        assert!(session.save_note(first_id, 4, "bad".into()).is_err());
+        assert!(
+            session
+                .save_note(first_id, 1, "x".repeat(32 * 1024 + 1))
+                .is_err()
+        );
+        assert_eq!(session.presenter(now).note, "note for previous page");
+        std::fs::write(&sidecar, "broken JSON").unwrap();
+        assert!(
+            session
+                .save_note(first_id, 1, "replacement".into())
+                .is_err()
+        );
+        assert_eq!(session.presenter(now).note, "note for previous page");
+        assert!(session.open(first, now).is_err());
+        assert_eq!(session.presenter(now).deck_id, Some(first_id));
+        assert_eq!(std::fs::read_to_string(&sidecar).unwrap(), "broken JSON");
+        std::fs::remove_file(&sidecar).unwrap();
+        std::fs::create_dir(&sidecar).unwrap();
+        assert!(
+            session
+                .save_note(first_id, 1, "replacement".into())
+                .is_err()
+        );
+        assert_eq!(session.presenter(now).note, "note for previous page");
+        let second = document(dir.path(), "second.pdf");
+        session.open(second.clone(), now).unwrap();
+        let second_id = session.presenter(now).deck_id.unwrap();
+        assert_ne!(first_id, second_id);
+        assert!(session.save_note(first_id, 1, "stale".into()).is_err());
+        assert!(session.document(first_id).is_err());
+        session.save_note(second_id, 2, "persisted".into()).unwrap();
+        session.open(second, now).unwrap();
+        session.apply(Intent::Next, now).unwrap();
+        assert_eq!(session.presenter(now).note, "persisted");
+    }
+
+    #[test]
+    fn new_deck_preserves_settings_and_black_only() {
+        let dir = tempfile::tempdir().unwrap();
+        let now = Instant::now();
+        let mut session = Session::default();
+        session
+            .open(document(dir.path(), "first.pdf"), now)
+            .unwrap();
+        session
+            .apply(Intent::SetTarget { seconds: 60 }, now)
+            .unwrap();
+        session
+            .apply(Intent::SetTarget { seconds: 86_400 }, now)
+            .unwrap();
+        session
+            .apply(Intent::SetTarget { seconds: 3600 }, now)
+            .unwrap();
+        session
+            .apply(Intent::SetNotesFont { pixels: 12 }, now)
+            .unwrap();
+        session
+            .apply(Intent::SetNotesFont { pixels: 48 }, now)
+            .unwrap();
+        for seconds in [0, 59, 86_401, u32::MAX] {
+            assert!(session.apply(Intent::SetTarget { seconds }, now).is_err());
+        }
+        for pixels in [0, 11, 49, u32::MAX] {
+            assert!(session.apply(Intent::SetNotesFont { pixels }, now).is_err());
+        }
+        session.apply(Intent::Next, now).unwrap();
+        session.apply(Intent::ToggleFreeze, now).unwrap();
+        session.apply(Intent::ToggleBlank, now).unwrap();
+        session
+            .open(
+                document(dir.path(), "second.pdf"),
+                now + Duration::from_secs(10),
+            )
+            .unwrap();
+        let state = session.presenter(now + Duration::from_secs(20));
+        assert_eq!(
+            (state.page, state.target_seconds, state.notes_font_px),
+            (Some(1), 3600, 48)
+        );
+        assert_eq!(state.elapsed_seconds, 0);
+        assert!(!state.timer_running);
+        assert!(!state.frozen);
+        assert!(state.blank);
+        session.apply(Intent::Back, now).unwrap();
+        assert_eq!(session.presenter(now).page, Some(1));
+        session.apply(Intent::ToggleBlank, now).unwrap();
+        assert_eq!(session.audience().page, Some(1));
+    }
+}
