@@ -168,6 +168,14 @@ $('jump').onkeydown = (e) => {
   if (e.key === 'Escape') $('jump').value = state?.page ?? '';
   if (e.key === 'Enter' || e.key === 'Escape') $('jump').blur();
 };
+// Show live, Freeze slide and Black screen are one choice: set each flag to match the picked mode.
+for (const [id, mode] of [['live', 'live'], ['freeze', 'frozen'], ['blank', 'black']]) {
+  $(id).onclick = async () => {
+    if (!state) return;
+    if (!!state.blank !== (mode === 'black')) await intent('toggle_blank');
+    if (!!state.frozen !== (mode === 'frozen')) await intent('toggle_freeze');
+  };
+}
 for (const b of document.querySelectorAll('[data-intent]')) b.onclick = () => intent(b.dataset.intent);
 for (const b of document.querySelectorAll('[data-window]')) b.onclick = async () => {
   try { await call('audience_window', { action: b.dataset.window }); await refresh(); }

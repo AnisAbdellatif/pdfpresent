@@ -30,20 +30,20 @@
       </details>
     </div>
     <div id="nav-audience-slot">
-      <div id="audience-controls" role="group" aria-label="Audience output">
+      <div id="audience-controls" role="group" aria-label="Audience window">
         <div class="segmented">
-        <button id="blank" type="button" data-intent="toggle_blank" aria-pressed="false" disabled>Black<span class="wide"> screen</span> <span id="blank-state">Off</span></button>
-        <button id="freeze" type="button" data-intent="toggle_freeze" aria-pressed="false" disabled>Freeze<span class="wide"> slide</span> <span id="freeze-state">Off</span></button>
+        <button id="audience-fullscreen" type="button" data-window="fullscreen"><span id="audience-fullscreen-label">Fullscreen</span></button>
+        <button id="audience-swap" type="button" data-window="swap">Swap<span class="wide"> displays</span></button>
         </div>
       </div>
     </div>
     <details class="menu">
       <summary>Display</summary>
-      <div class="menu-list" role="group" aria-label="Audience window">
-        <button id="audience-toggle" type="button" data-window="toggle"><span id="audience-toggle-label">Show / hide audience</span></button>
-        <button id="audience-fullscreen" type="button" data-window="fullscreen"><span id="audience-fullscreen-label">Fullscreen</span></button>
-        <button id="audience-swap" type="button" data-window="swap">Swap displays</button>
-
+      <div class="menu-list" role="group" aria-label="Audience output">
+        <button id="audience-toggle" type="button" data-window="toggle"><span id="audience-toggle-label">Audience window</span></button>
+        <button id="live" type="button" role="menuitemradio" aria-pressed="true" disabled>Show live</button>
+        <button id="freeze" type="button" role="menuitemradio" aria-pressed="false" disabled>Freeze slide</button>
+        <button id="blank" type="button" role="menuitemradio" aria-pressed="false" disabled>Black screen</button>
       </div>
     </details>
     <button id="timer-trigger" class="compact" type="button" data-state="stopped" aria-haspopup="dialog" aria-expanded="false" aria-controls="timer-dialog"><span class="timer-live">Timing: <span id="timer-compact">Stopped</span></span><span class="timer-settings">Timer<span class="wide"> settings</span></span></button>
@@ -53,7 +53,6 @@
         <button id="open" type="button">Open… <kbd id="open-shortcut">Ctrl+O</kbd></button>
         <button id="save-project" type="button" disabled>Save Project… <kbd id="save-shortcut">Ctrl+S</kbd></button>
         <span id="project-status" class="detail" role="status"></span>
-        <button id="import-notes" type="button" disabled>Import notes…</button>
         <button id="layout-toggle" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="layout-editor">Layout and shortcuts…</button>
       </div>
     </details>
@@ -149,7 +148,8 @@
         </div>
         <textarea id="notes" rows="6" disabled></textarea>
         <div class="controls">
-          <button id="save-note" class="primary" type="button" disabled>Save notes</button>
+          <button id="import-notes" class="icon-btn" type="button" title="Import notes…" aria-label="Import notes" disabled><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 22h14a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v4"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M2 15h10"/><path d="m9 18 3-3-3-3"/></svg></button>
+          <button id="save-note" class="primary icon-btn" type="button" title="Save notes" aria-label="Save notes" disabled><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8"/><path d="M7 3v5h8"/></svg></button>
           <span id="note-status" class="detail" role="status"></span>
         </div>
       </section>

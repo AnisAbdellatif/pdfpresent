@@ -42,7 +42,7 @@ button:not(:disabled, [aria-disabled=true]):hover { border-color: var(--blue); b
 button[aria-pressed=true], button[aria-expanded=true] { border-color: var(--blue-line); background: #12283f; color: var(--blue); }
 button:disabled, button[aria-disabled=true] { opacity: .58; cursor: default; }
 :focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
-kbd:not([hidden]), #blank-state, #freeze-state { display: inline-block; margin-inline-start: .2em; padding: .05em .35em; border: 1px solid currentColor; border-radius: .25rem; font-size: .75em; }
+kbd:not([hidden]) { display: inline-block; margin-inline-start: .2em; padding: .05em .35em; border: 1px solid currentColor; border-radius: .25rem; font-size: .75em; }
 input[type=number], select { min-height: 2.75rem; max-width: 100%; padding: .3rem .5rem; background: var(--base); }
 input[type=number] { width: 4.5rem; }
 input[type=range], input[type=checkbox] { accent-color: var(--blue); }
@@ -192,8 +192,10 @@ dd { margin: 0; font-size: 1.125rem; font-weight: 650; }
 #audience-dialog-slot #audience-summary { margin-bottom: .85rem; }
 #focus-rail > #audience-summary { padding: .5rem; background: var(--panel); border: 1px solid var(--line); border-radius: .75rem; }
 [data-layout=focus] #workspace { grid-template-columns: clamp(16rem, 32vw, 22rem) minmax(0, 1fr); }
-[data-layout=focus] #focus-rail { display: grid; grid-template: minmax(0, 1fr) auto / repeat(2, minmax(0, 1fr)); grid-auto-rows: auto; gap: var(--gap); min-height: 0; }
-[data-layout=focus] #focus-rail > :is(.timing, #audience-summary) { grid-column: 1 / -1; }
+[data-layout=focus] #focus-rail { display: flex; flex-direction: column; gap: var(--gap); min-height: 0; overflow-y: auto; }
+[data-layout=focus] #focus-rail > figure { flex: none; display: flex; flex-direction: column; }
+[data-layout=focus] #focus-rail figure .frame { flex: none; aspect-ratio: 16 / 9; width: 100%; }
+[data-layout=focus] #focus-rail > :is(.timing, #audience-summary) { flex: none; }
 #focus-rail .timing dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 [data-layout=custom] .timing dl { grid-template-columns: repeat(auto-fit, minmax(min(100%, 5rem), 1fr)); }
 #audience-dialog-slot h2 { display: none; }
@@ -289,3 +291,7 @@ button.link:not(:disabled):hover { color: var(--ink); box-shadow: none; border-c
   [data-layout=custom] #workspace { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   [data-layout=custom] #workspace > [data-widget] { grid-column: auto; }
 }
+.menu-list [role=menuitemradio][aria-pressed=true]::after { content: '✓'; }
+.menu-list #live[aria-pressed=true] { border-color: var(--edge); background: var(--control); }
+
+.icon-btn { display: inline-flex; align-items: center; justify-content: center; padding: 6px 10px; }

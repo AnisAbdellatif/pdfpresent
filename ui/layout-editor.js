@@ -101,7 +101,7 @@ export function initLayoutEditor() {
     nodes.rail.hidden = !focus;
     const button = $('audience-trigger');
     button.hidden = !focus;
-    if (!focus || view.audience === 'pinned') {
+    if (true) { // The top bar has no audience pop-up trigger; Notes focus always pins the audience summary.
       popups.audience.dismiss();
       button.removeAttribute('aria-expanded');
       button.removeAttribute('aria-haspopup');
@@ -110,14 +110,14 @@ export function initLayoutEditor() {
       button.setAttribute('aria-expanded', $('audience-dialog').open);
     }
     const audienceSummary = $('audience-summary');
-    const audienceParent = !focus ? $('nav-audience-slot') : view.audience === 'pinned' ? nodes.rail : $('audience-dialog-slot');
+    const audienceParent = !focus ? $('nav-audience-slot') : nodes.rail;
     const summaryParent = focus ? audienceParent : $('status-band');
     if (audienceSummary.parentElement !== summaryParent) summaryParent.prepend(audienceSummary);
     // Black/freeze stay in the shared top bar in every layout.
     if (audienceControls.parentElement !== $('nav-audience-slot')) $('nav-audience-slot').append(audienceControls);
     if (focus) {
       const pinned = [nodes.current, nodes.next, nodes.timing];
-      if (view.audience === 'pinned') pinned.push(audienceSummary);
+      pinned.push(audienceSummary);
       place(nodes.rail, pinned);
       place(workspace, [nodes.rail, nodes.notes]);
     } else if (custom) {
@@ -127,7 +127,7 @@ export function initLayoutEditor() {
       place(workspace, [nodes.current, nodes.next, nodes.notes, nodes.rail]);
     }
     $('layout-custom').hidden = !custom;
-    $('layout-placement').hidden = !focus;
+    $('layout-placement').hidden = true;
     for (const button of panel.querySelectorAll('[data-preset]')) button.setAttribute('aria-pressed', preset === button.dataset.preset);
     for (const button of panel.querySelectorAll('[data-placement]')) button.setAttribute('aria-pressed', view[button.dataset.placement] === button.dataset.value);
     place(list, layout.map((l) => rows.get(l.id)));

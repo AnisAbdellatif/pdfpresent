@@ -10,7 +10,7 @@ export const defaultShortcuts = (mac = false) => ({
 const NAMES = { previous: 'Previous', next: 'Next', first: 'First slide', last: 'Last slide', toggle_blank: 'Black screen', toggle_freeze: 'Freeze slide',
   open: 'Open', save_project: 'Save Project', back: 'Back to previous slide', overview: 'Slide overview', outline: 'PDF outline',
   toggle_timer: 'Start / pause / resume timer', reset_timer: 'Reset timer',
-  audience_toggle: 'Show / hide audience', audience_fullscreen: 'Toggle audience fullscreen', audience_swap: 'Swap displays' };
+  audience_toggle: 'Show / hide audience window', audience_fullscreen: 'Toggle audience fullscreen', audience_swap: 'Swap displays' };
 // Built-in keys always work without modifiers and cannot be rebound.
 const fixed = { ArrowLeft: 'previous', PageUp: 'previous', ArrowRight: 'next', PageDown: 'next', Space: 'next', Home: 'first', End: 'last' };
 const MODS = ['Ctrl', 'Alt', 'Shift', 'Meta'];
