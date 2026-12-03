@@ -178,7 +178,7 @@ pub(crate) fn save(
         );
     let manifest = Manifest {
         version: 1,
-        title: document.title().into(),
+        title: document.title().replace(['/', '\\'], "_"),
         notes,
         slide_targets,
     };

@@ -228,7 +228,14 @@ impl Session {
     ) -> Result<ProjectSave, String> {
         let document = self.document(deck_id)?;
         let mut notes = self.notes.clone();
-        notes.extend(drafts);
+        // Empty drafts remove the note, matching save_notes.
+        for (page, text) in drafts {
+            if text.trim().is_empty() {
+                notes.remove(&page);
+            } else {
+                notes.insert(page, text);
+            }
+        }
         Ok(ProjectSave {
             deck_id,
             document,
