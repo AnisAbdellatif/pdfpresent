@@ -124,8 +124,7 @@ main:has(#empty-state:not([hidden])) > #workspace { display: none; }
 #empty-state h2 { font-size: clamp(1.4rem, 3vw, 2rem); }
 #empty-state p { max-width: 34rem; color: var(--muted); }
 #empty-state code { padding: .05em .35em; border-radius: .25rem; background: var(--control); color: var(--ink); font-size: .9em; }
-.hero-mark { width: 3.5rem; height: 3.5rem; border-radius: 1rem; }
-.hero-mark::before { width: 1.75rem; height: 1.125rem; border-radius: 3px; }
+.hero-mark { width: 3.5rem; height: 3.5rem; }
 #open-empty { min-width: 10rem; padding-inline: 1.5rem; font-size: 1.0625rem; }
 #open-empty kbd { opacity: .7; }
 .empty-tips { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: .75rem; width: min(100%, 52rem); margin: .75rem 0 0; padding: 0; list-style: none; text-align: start; }
