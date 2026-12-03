@@ -6,7 +6,7 @@ import vm from 'node:vm';
 const source = await readFile(new URL('../notes-fit.js', import.meta.url), 'utf8');
 
 test('auto-fit uses the largest fitting size, reflows on resize, and restores manual sizing', () => {
-  const saved = new Map(), toggle = {}, slider = {};
+  const saved = new Map(), toggle = {}, maxRow = {}, sizeRow = {}, slider = { closest: () => sizeRow };
   let resize;
   const notes = {
     value: 'Notes', clientHeight: 100, clientWidth: 200, scrollWidth: 200, style: {}, classList: { toggle() {} },
@@ -16,12 +16,13 @@ test('auto-fit uses the largest fitting size, reflows on resize, and restores ma
     localStorage: { getItem: key => saved.get(key), setItem: (key, value) => saved.set(key, String(value)) },
     ResizeObserver: class { constructor(cb) { resize = cb; } observe() {} },
   });
-  const limit = { value: '48', min: '12', max: '96', parentElement: {}, reportValidity: () => true };
+  const limit = { value: '48', min: '12', max: '96', closest: () => maxRow, reportValidity: () => true };
   const fit = init(notes, toggle, [slider], limit);
   assert.equal(toggle.checked, true);
   toggle.onchange();
   assert.equal(notes.style.fontSize, '20px');
   assert.equal(slider.disabled, true);
+  assert.deepEqual([maxRow.hidden, sizeRow.hidden], [false, true]);
   notes.clientHeight = 150;
   resize();
   assert.equal(notes.style.fontSize, '30px');
@@ -41,6 +42,7 @@ test('auto-fit uses the largest fitting size, reflows on resize, and restores ma
   toggle.onchange();
   assert.equal(notes.style.fontSize, '');
   assert.equal(slider.disabled, false);
+  assert.deepEqual([maxRow.hidden, sizeRow.hidden], [true, false]);
   init(notes, toggle, [slider], limit);
   assert.equal(toggle.checked, false);
 });

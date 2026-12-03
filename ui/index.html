@@ -155,14 +155,11 @@
 
   <dialog id="layout-editor" aria-labelledby="layout-title">
     <div class="dialog-head">
-      <div><h2 id="layout-title">Customize layout</h2><p class="detail">Changes apply immediately and are saved on this device for every deck.</p></div>
-      <div class="controls">
-        <button id="layout-reset" type="button">Reset layout</button>
-        <button id="layout-close" class="primary" type="button" autofocus>Done</button>
-      </div>
+      <div><h2 id="layout-title">Layout and shortcuts</h2><p class="detail">Changes apply immediately and are saved on this device for every deck.</p></div>
+      <button id="layout-close" class="primary" type="button" autofocus>Done</button>
     </div>
     <div id="layout-presets" class="layout-section" role="group" aria-labelledby="presets-title">
-      <h3 id="presets-title">Layout preset</h3>
+      <div class="section-head"><h3 id="presets-title">Layout</h3><button id="layout-reset" class="link" type="button">Reset layout</button></div>
       <div class="preset-options">
         <button type="button" data-preset="standard" aria-pressed="true"><strong>Standard</strong><span>Large slide preview, notes, and status band.</span></button>
         <button type="button" data-preset="focus" aria-pressed="false"><strong>Notes focus</strong><span>More room for notes, with slide previews in a side rail.</span></button>
@@ -183,26 +180,26 @@
       <p id="layout-hint" hidden>All widgets hidden. Open PDF, navigation, overview and audience controls remain available.</p>
       <div id="layout-rows"></div>
     </div>
-    <div class="layout-section">
-      <label class="font-control">Text size <input id="font" type="range" min="12" max="48" value="20"><span id="font-value">20 px</span></label>
-      <label class="detail"><input id="notes-auto-fit" type="checkbox" checked> Auto-fit notes</label>
-      <label class="detail" id="notes-max-control" hidden>Max font <input id="notes-max-font" type="number" min="12" max="96" step="1" value="48" required> px</label>
+    <div class="layout-section" role="group" aria-labelledby="notes-settings-title">
+      <h3 id="notes-settings-title">Speaker notes</h3>
+      <label class="setting"><span><strong>Auto-fit text</strong><span class="detail">Shrinks notes so they always fit without scrolling.</span></span><input id="notes-auto-fit" class="switch" type="checkbox" checked></label>
+      <label class="setting" id="notes-max-control" hidden><span><strong>Largest size</strong><span class="detail">Short notes grow up to this size.</span></span><span class="unit"><input id="notes-max-font" type="number" min="12" max="96" step="1" value="48" required> px</span></label>
+      <label class="setting"><span><strong>Text size</strong><span class="detail">Fixed size while Auto-fit is off.</span></span><span class="unit"><input id="font" type="range" min="12" max="48" value="20"><span id="font-value">20 px</span></span></label>
       <span id="layout-live" role="status" aria-live="polite"></span>
     </div>
-    <details id="shortcut-settings" class="layout-section">
-      <summary>Keyboard shortcuts</summary>
-      <p>Fixed keys (not editable): Arrow Left / Page Up for Previous, Arrow Right / Page Down / Space for Next, Home for First, End for Last, and Ctrl/Cmd+O to open a PDF.</p>
-      <div class="controls">
-        <label for="shortcut-previous">Previous</label><select id="shortcut-previous" data-action="previous"></select>
-        <label for="shortcut-next">Next</label><select id="shortcut-next" data-action="next"></select>
-        <label for="shortcut-first">First</label><select id="shortcut-first" data-action="first"></select>
-        <label for="shortcut-last">Last</label><select id="shortcut-last" data-action="last"></select>
-        <label for="shortcut-blank">Black screen</label><select id="shortcut-blank" data-action="toggle_blank"></select>
-        <label for="shortcut-freeze">Freeze slide</label><select id="shortcut-freeze" data-action="toggle_freeze"></select>
-        <button id="shortcut-reset" type="button">Reset shortcuts</button>
-        <span role="status"></span>
+    <div id="shortcut-settings" class="layout-section" role="group" aria-labelledby="shortcuts-title">
+      <div class="section-head"><h3 id="shortcuts-title">Keyboard shortcuts</h3><button id="shortcut-reset" class="link" type="button">Reset shortcuts</button></div>
+      <p id="shortcut-hint" class="detail">Keys shown beside each action always work; pick one extra key for it. <kbd>Ctrl</kbd>/<kbd>⌘</kbd> <kbd>O</kbd> opens a PDF.</p>
+      <div class="shortcut-grid">
+        <div class="shortcut"><label for="shortcut-previous">Previous</label><span class="keys"><kbd>←</kbd><kbd>PgUp</kbd></span><select id="shortcut-previous" data-action="previous" aria-describedby="shortcut-hint"></select></div>
+        <div class="shortcut"><label for="shortcut-next">Next</label><span class="keys"><kbd>→</kbd><kbd>PgDn</kbd><kbd>Space</kbd></span><select id="shortcut-next" data-action="next" aria-describedby="shortcut-hint"></select></div>
+        <div class="shortcut"><label for="shortcut-first">First slide</label><span class="keys"><kbd>Home</kbd></span><select id="shortcut-first" data-action="first" aria-describedby="shortcut-hint"></select></div>
+        <div class="shortcut"><label for="shortcut-last">Last slide</label><span class="keys"><kbd>End</kbd></span><select id="shortcut-last" data-action="last" aria-describedby="shortcut-hint"></select></div>
+        <div class="shortcut"><label for="shortcut-blank">Black screen</label><span class="keys"></span><select id="shortcut-blank" data-action="toggle_blank" aria-describedby="shortcut-hint"></select></div>
+        <div class="shortcut"><label for="shortcut-freeze">Freeze slide</label><span class="keys"></span><select id="shortcut-freeze" data-action="toggle_freeze" aria-describedby="shortcut-hint"></select></div>
       </div>
-    </details>
+      <span class="detail" role="status"></span>
+    </div>
   </dialog>
 
   <dialog id="discard-dialog" aria-labelledby="discard-title" aria-describedby="discard-detail">
