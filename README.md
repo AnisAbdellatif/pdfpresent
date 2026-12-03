@@ -86,16 +86,18 @@ PDFPresent requests that the display stay awake while the audience window is sho
 
 ### Local desktop E2E
 
-After staging PDFium, run the whole suite from the repo root in a graphical desktop session:
+Stage PDFium with `python3 -I scripts/fetch_pdfium.py` (Windows: `py -3 -I scripts/fetch_pdfium.py`) before testing. In a graphical desktop session, run from the repo root:
 
 ```sh
 node scripts/e2e/run.mjs          # full suite: navigation, shortcuts, audience window, notes, timer, layouts
-node scripts/e2e/run.mjs --smoke  # just the original slide-change smoke test
+node scripts/e2e/run.mjs --smoke  # real presenter/audience slide-change smoke
 ```
 
-It builds and starts a fresh `e2e` instance on a temporary copy of `two-pages.pdf`, clicks the real presenter UI, checks both windows, stops the app, and saves UI screenshots to `e2e-screenshots/` (`e2e-failure.png` when the smoke test fails). To drive an instance yourself, start it with `PDFPRESENT_E2E=1 cargo run --locked --features e2e -- <deck.pdf>` (PowerShell: set `$env:PDFPRESENT_E2E = '1'` first) and run `node --test scripts/e2e/suite.test.mjs` or `node scripts/e2e-smoke.mjs` in a second terminal; restart the instance before rerunning, and note the suite writes a notes sidecar beside the deck it is given.
+On Linux, install the build dependencies above plus `xvfb xauth dbus-daemon` (`dbus-daemon` supplies `dbus-run-session` on Ubuntu 24.04). For headless smoke or the full suite, prefix either command with `dbus-run-session -- xvfb-run -a -s '-screen 0 1920x1080x24'`. A window manager is not required for the smoke; add one only if a specific display/window failure demonstrates the need. These virtual-display checks do not validate physical displays, clickers, or real presentation hardware.
 
-Agents can use the same test or send [WebDriver commands](https://www.w3.org/TR/webdriver/) to `http://127.0.0.1:4445` (the window handles are `presenter` and `audience`). Set `TAURI_WEBDRIVER_PORT` in both terminals to use another port. In a VM, run both commands inside the guest; no port forwarding is needed.
+The managed runner builds and starts a fresh `e2e` instance on a temporary copy of `crates/presenter-core/tests/fixtures/two-pages.pdf`, clicks the real presenter UI, checks both windows, then stops the app. The full suite saves UI screenshots to `e2e-screenshots/` (set `E2E_SCREENSHOTS` for another directory); failed smoke capture writes `e2e-failure.png`. To drive an instance yourself, start it with `PDFPRESENT_E2E=1 cargo run --locked --features e2e -- <deck.pdf>` (PowerShell: set `$env:PDFPRESENT_E2E = '1'` first) and run `node --test scripts/e2e/suite.test.mjs` or `node scripts/e2e-smoke.mjs` in a second terminal; restart the instance before rerunning, and note the suite writes a notes sidecar beside the deck it is given.
+
+Agents can use the same test or send [WebDriver commands](https://www.w3.org/TR/webdriver/) from the same host/session to `http://127.0.0.1:4445` for a manually started dev instance (window handles: `presenter`, `audience`). Managed runs choose a free loopback port; set `TAURI_WEBDRIVER_PORT` in both terminals only to override it explicitly. In a VM, run both commands inside the guest; never forward the listener.
 
 The listener requires a debug build, the non-default `e2e` feature, and `PDFPRESENT_E2E=1`. It is unauthenticated: use a trusted local machine or VM and test decks only, and close the test instance when done. Release builds never start it.
 
