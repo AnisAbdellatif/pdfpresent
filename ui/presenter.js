@@ -289,6 +289,7 @@ const shortcutAction = initShortcuts($('shortcut-settings'), undefined, mac, und
     const key = bindings[action];
     setText(label, fileShortcutLabel(key, mac));
     $(label).hidden = !key;
+    if (action === 'open') { setText('open-empty-shortcut', fileShortcutLabel(key, mac)); $('open-empty-shortcut').hidden = !key; }
     const button = $(fileButtons[action]);
     if (key) button.setAttribute('aria-keyshortcuts', key.replace('Ctrl', 'Control'));
     else button.removeAttribute('aria-keyshortcuts');

@@ -173,9 +173,15 @@
     </dialog>
 
     <section id="empty-state" aria-labelledby="empty-title" hidden>
-      <h2 id="empty-title">Open a PDF or project to start presenting</h2>
-      <p>Choose a local PDF or .pdfpresent project. Projects bundle the PDF, notes and slide targets for offline use.</p>
-      <button id="open-empty" class="primary" type="button">Open</button>
+      <span class="app-mark hero-mark" aria-hidden="true"></span>
+      <h2 id="empty-title">Open a PDF to start presenting</h2>
+      <p>Choose a local PDF or a <code>.pdfpresent</code> project. Everything stays on this device.</p>
+      <button id="open-empty" class="primary" type="button">Open… <kbd id="open-empty-shortcut" hidden></kbd></button>
+      <ul class="empty-tips">
+        <li><strong>PDF</strong><span>Speaker notes are saved in a file beside it, never inside the PDF.</span></li>
+        <li><strong>Project</strong><span>Bundles the PDF, notes and slide targets into one file for offline use.</span></li>
+        <li><strong>Private console</strong><span>The audience window shows slides only; notes and timing stay with you.</span></li>
+      </ul>
       <p class="detail">Password-protected PDFs are not supported.</p>
     </section>
     <div id="workspace">
