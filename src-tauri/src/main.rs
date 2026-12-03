@@ -1,3 +1,9 @@
+// Release desktop builds are GUI apps on Windows; CLI modes attach to the launching console instead.
+#![cfg_attr(
+    all(windows, not(debug_assertions), feature = "desktop"),
+    windows_subsystem = "windows"
+)]
+
 use std::{env, ffi::OsString, path::PathBuf, process::ExitCode, time::Instant};
 
 use presenter_core::{PdfDocument, Session, init_pdfium};
@@ -108,10 +114,25 @@ fn run(mode: Mode) -> Result<(), String> {
     Ok(())
 }
 
+/// Lets a GUI-subsystem Windows build print to the console it was started from, if any.
+fn attach_console() {
+    #[cfg(all(windows, feature = "desktop"))]
+    {
+        use windows_sys::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
+        // SAFETY: no pointers; failing (no parent console, or already attached) is harmless.
+        unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
+    }
+}
+
 fn main() -> ExitCode {
-    match parse_args(std::env::args_os().skip(1)).and_then(run) {
+    let mode = parse_args(std::env::args_os().skip(1));
+    if !matches!(mode, Ok(Mode::Desktop(_))) {
+        attach_console();
+    }
+    match mode.and_then(run) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
+            attach_console();
             eprintln!("{error}");
             ExitCode::FAILURE
         }

@@ -379,17 +379,22 @@ fn open_received(app: &tauri::AppHandle, urls: Vec<tauri::Url>) {
         }
         .await;
         if let Err(error) = result {
-            let mut dialog = error_app
-                .dialog()
-                .message(error)
-                .title("Could not open presentation")
-                .kind(MessageDialogKind::Error);
-            if let Some(presenter) = error_app.get_webview_window("presenter") {
-                dialog = dialog.parent(&presenter);
-            }
-            dialog.show(|_| {});
+            show_open_error(&error_app, error);
         }
     });
+}
+
+/// Release Windows builds have no console, so open failures must be shown, not printed.
+fn show_open_error(app: &tauri::AppHandle, error: String) {
+    let mut dialog = app
+        .dialog()
+        .message(error)
+        .title("Could not open presentation")
+        .kind(MessageDialogKind::Error);
+    if let Some(presenter) = app.get_webview_window("presenter") {
+        dialog = dialog.parent(&presenter);
+    }
+    dialog.show(|_| {});
 }
 
 #[tauri::command]
@@ -756,6 +761,7 @@ pub fn run(path: Option<PathBuf>, context: tauri::Context<tauri::Wry>) -> Result
             });
             if let Some(path) = path {
                 let handle = app.handle().clone();
+                let handle_for_error = handle.clone();
                 let host = app.state::<Shared>().inner().clone();
                 tauri::async_runtime::spawn(async move {
                     let result = match Opening::begin(host) {
@@ -763,7 +769,7 @@ pub fn run(path: Option<PathBuf>, context: tauri::Context<tauri::Wry>) -> Result
                         Err(error) => Err(error),
                     };
                     if let Err(error) = result {
-                        eprintln!("Could not open PDF: {error}");
+                        show_open_error(&handle_for_error, error);
                     }
                 });
             }
