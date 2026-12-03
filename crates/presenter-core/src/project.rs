@@ -465,4 +465,24 @@ mod tests {
         );
         assert!(!path.exists());
     }
+
+    #[cfg(unix)]
+    #[test]
+    fn backslash_title_is_saved_as_a_valid_basename() {
+        let dir = tempfile::tempdir().unwrap();
+        let pdf = dir.path().join("back\\slash.pdf");
+        std::fs::write(&pdf, b"fixture").unwrap();
+        let path = dir.path().join("deck.pdfpresent");
+        save(
+            &path,
+            &PdfDocument::fixture(pdf, 1),
+            Notes::new(),
+            BTreeMap::new(),
+        )
+        .unwrap();
+        let mut zip = ZipArchive::new(File::open(path).unwrap()).unwrap();
+        let manifest: Manifest =
+            serde_json::from_reader(zip.by_name("project.json").unwrap()).unwrap();
+        assert_eq!(manifest.title, "back_slash.pdf");
+    }
 }
