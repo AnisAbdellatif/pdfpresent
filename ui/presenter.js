@@ -233,8 +233,8 @@ window.addEventListener('keydown', (e) => {
   m.querySelector('summary').focus();
 });
 
-const shortcutAction = initShortcuts($('shortcut-settings'));
 const mac = /Mac/.test(navigator.userAgentData?.platform ?? navigator.platform);
+const shortcutAction = initShortcuts($('shortcut-settings'), undefined, mac);
 setText('open-shortcut', mac ? '⌘O' : 'Ctrl+O');
 window.addEventListener('keydown', (event) => {
   if ($('discard-dialog').open || $('overview').open || $('layout-editor').open) return;
@@ -244,11 +244,10 @@ window.addEventListener('keydown', (event) => {
     if (!event.repeat) $('open').click();
     return;
   }
-  if (event.altKey || event.ctrlKey || event.metaKey || event.defaultPrevented || event.isComposing || !state?.page ||
-      (event.shiftKey && !/^[a-z]$/i.test(event.key)) ||
-      event.target.closest?.('input, textarea, select, [contenteditable], .menu, #layout-editor, #layout-toggle, #shortcut-settings') ||
-      (event.key === ' ' && event.target.closest?.('button'))) return;
-  const action = shortcutAction(event.key);
+  if (event.defaultPrevented || event.isComposing || !state?.page ||
+      event.target.closest?.('input, textarea, select, [contenteditable], .menu[open], #layout-editor, #layout-toggle, #shortcut-settings') ||
+      (event.key === ' ' && event.target.closest?.('button, summary'))) return;
+  const action = shortcutAction(event);
   if (!action) return;
   event.preventDefault();
   if (event.repeat && (action === 'toggle_blank' || action === 'toggle_freeze')) return;
