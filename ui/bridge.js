@@ -1,7 +1,7 @@
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 export const call = (command, args) => invoke(command, args);
-export const subscribe = (handler) => listen('presentation-changed', handler);
+export const subscribe = (handler, event = 'presentation-changed') => listen(event, handler);
 export function createImageSlot(image, onError = console.error) {
   let generation = 0, url = null, key, displayedDeck;
   return async (deckId, page) => {

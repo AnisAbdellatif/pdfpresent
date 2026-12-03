@@ -34,7 +34,7 @@ button:not(:disabled, [aria-disabled=true]):hover { border-color: var(--blue); b
 button[aria-pressed=true], button[aria-expanded=true] { border-color: var(--blue-line); background: #12283f; color: var(--blue); }
 button:disabled, button[aria-disabled=true] { opacity: .58; cursor: default; }
 :focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
-kbd, #blank-state, #freeze-state { display: inline-block; margin-inline-start: .2em; padding: .05em .35em; border: 1px solid currentColor; border-radius: .25rem; font-size: .75em; }
+kbd:not([hidden]), #blank-state, #freeze-state { display: inline-block; margin-inline-start: .2em; padding: .05em .35em; border: 1px solid currentColor; border-radius: .25rem; font-size: .75em; }
 input[type=number], select { min-height: 2.75rem; max-width: 100%; padding: .3rem .5rem; background: var(--base); }
 input[type=number] { width: 4.5rem; }
 input[type=range], input[type=checkbox] { accent-color: var(--blue); }

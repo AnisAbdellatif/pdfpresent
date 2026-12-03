@@ -4,7 +4,7 @@ use std::{
     fs::File,
     io::Cursor,
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{Arc, Mutex},
 };
 
 // Keep document, page, and bitmap destruction inside the same lock as their creation.
@@ -53,6 +53,8 @@ pub struct PdfOutline {
 pub struct PdfDocument {
     path: PathBuf,
     pages: u32,
+    title: String,
+    _temporary: Option<Arc<tempfile::NamedTempFile>>,
 }
 
 impl PdfDocument {
@@ -70,7 +72,32 @@ impl PdfDocument {
             .ok()
             .filter(|&pages| pages > 0)
             .ok_or("PDF has no pages")?;
-        Ok(Self { path, pages })
+        let title = path
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
+        Ok(Self {
+            path,
+            pages,
+            title,
+            _temporary: None,
+        })
+    }
+
+    pub(crate) fn from_temporary(
+        file: tempfile::NamedTempFile,
+        title: String,
+    ) -> Result<Self, String> {
+        let mut document = Self::open(file.path())?;
+        document._temporary = Some(Arc::new(file));
+        document.title = title;
+        document.render_png(1)?;
+        Ok(document)
+    }
+
+    pub fn title(&self) -> &str {
+        &self.title
     }
 
     pub fn path(&self) -> &Path {
@@ -208,7 +235,17 @@ impl PdfDocument {
 
     #[cfg(test)]
     pub(crate) fn fixture(path: PathBuf, pages: u32) -> Self {
-        Self { path, pages }
+        let title = path
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
+        Self {
+            path,
+            pages,
+            title,
+            _temporary: None,
+        }
     }
 }
 

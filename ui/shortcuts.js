@@ -1,26 +1,39 @@
 export const SHORTCUTS_KEY = 'pdfpresent.shortcuts.v1';
-export const defaultShortcuts = () => ({ previous: '', next: '', first: '', last: '', toggle_blank: 'b', toggle_freeze: 'f' });
+const originalDefaults = { previous: '', next: '', first: '', last: '', toggle_blank: 'b', toggle_freeze: 'f' };
+export const defaultShortcuts = () => ({
+  ...originalDefaults, ...fileDefaults,
+  back: '', overview: '', outline: '', toggle_timer: '', reset_timer: '',
+  audience_toggle: '', audience_fullscreen: '', audience_swap: '',
+});
 
 const fixed = {
   ArrowLeft: 'previous', PageUp: 'previous', ArrowRight: 'next', PageDown: 'next', ' ': 'next', Home: 'first', End: 'last',
 };
 const choices = ['', ...'abcdefghijklmnopqrstuvwxyz0123456789'];
-const options = choices.map(key => `<option value="${key}">${key.toUpperCase() || 'None'}</option>`).join('');
+const fileDefaults = { open: 'o', save_project: 's' };
+const isFileAction = action => Object.hasOwn(fileDefaults, action);
+const fileChoices = choices.filter(key => !['a', 'c', 'q', 'v', 'w', 'x', 'y', 'z'].includes(key));
+const choicesFor = action => isFileAction(action) ? fileChoices : choices;
+
+export function fileShortcutLabel(key, mac) {
+  return key ? `${mac ? '⌘' : 'Ctrl+'}${key.toUpperCase()}` : '';
+}
 
 export function normalizeShortcuts(value) {
   const defaults = defaultShortcuts(), out = {}, used = new Set();
   if (!value || typeof value !== 'object' || Array.isArray(value)) return defaults;
   for (const action of Object.keys(defaults)) {
-    if (!Object.hasOwn(value, action)) return defaults;
-    const key = value[action];
-    if (!choices.includes(key) || used.has(key)) return defaults;
-    if (key) used.add(key);
+    const key = Object.hasOwn(value, action) ? value[action] : Object.hasOwn(originalDefaults, action) ? undefined : defaults[action];
+    if (!choicesFor(action).includes(key)) return defaults;
+    const chord = isFileAction(action) ? `mod+${key}` : key;
+    if (key && used.has(chord)) return defaults;
+    if (key) used.add(chord);
     out[action] = key;
   }
   return out;
 }
 
-export function initShortcuts(root, storage) {
+export function initShortcuts(root, storage, mac = false, onChange = () => {}) {
   let bindings = defaultShortcuts();
   try { bindings = normalizeShortcuts(JSON.parse((storage ?? globalThis.localStorage).getItem(SHORTCUTS_KEY))); }
   catch { /* Defaults still work when storage is unavailable. */ }
@@ -31,18 +44,21 @@ export function initShortcuts(root, storage) {
     try { (storage ?? globalThis.localStorage).setItem(SHORTCUTS_KEY, JSON.stringify(bindings)); }
     catch { /* Keep in-memory edits even if storage is unavailable. */ }
     status.textContent = message;
+    onChange(bindings);
   }
 
   for (const select of selects) {
     const { action } = select.dataset;
-    select.innerHTML = options;
+    const label = key => isFileAction(action) ? fileShortcutLabel(key, mac) : key.toUpperCase();
+    select.innerHTML = choicesFor(action).map(key => `<option value="${key}">${label(key) || 'None'}</option>`).join('');
     select.value = bindings[action];
     select.onchange = () => {
       const key = select.value;
-      const conflict = key && selects.find(other => other !== select && bindings[other.dataset.action] === key);
+      const conflict = key && selects.find(({ dataset: other }) => other.action !== action &&
+        isFileAction(other.action) === isFileAction(action) && bindings[other.action] === key);
       if (conflict) {
         select.value = bindings[action];
-        status.textContent = `${key.toUpperCase()} is already used by ${conflict.labels[0].textContent}.`;
+        status.textContent = `${label(key)} is already used by ${conflict.labels[0].textContent}.`;
         return;
       }
       bindings[action] = key;
@@ -55,9 +71,10 @@ export function initShortcuts(root, storage) {
     update('Shortcuts reset.');
   };
 
-  return key => {
-    if (Object.hasOwn(fixed, key)) return fixed[key];
+  onChange(bindings);
+  return (key, modified = false) => {
+    if (!modified && Object.hasOwn(fixed, key)) return fixed[key];
     if (key.length !== 1 || !/[a-z0-9]/i.test(key)) return null;
-    return Object.keys(bindings).find(action => bindings[action] === key.toLowerCase()) ?? null;
+    return Object.keys(bindings).find(action => isFileAction(action) === modified && bindings[action] === key.toLowerCase()) ?? null;
   };
 }
