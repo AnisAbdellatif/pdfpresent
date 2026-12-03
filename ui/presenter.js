@@ -45,12 +45,11 @@ const refresh = createRefresh(() => call('get_state'), (s) => {
     overviewStart = 1;
     setText('title', s.title || 'PDFPresent');
     $('empty-state').hidden = s.page != null;
-    for (const id of ['go', 'jump', 'overview-toggle']) $(id).disabled = s.page == null;
+    for (const id of ['jump', 'overview-toggle']) $(id).disabled = s.page == null;
     setText('target-import-status', '');
   }
   $('previous').disabled = s.page == null || s.page === 1;
   $('next-button').disabled = s.next_page == null;
-  $('back').disabled = !s.can_go_back;
   updateImportControls();
   $('timer-auto-start').checked = s.timer_auto_start;
   if (deckChanged || pageChanged) {
@@ -149,8 +148,16 @@ $('open').onclick = async () => {
 $('open-empty').onclick = () => $('open').click();
 $('previous').onclick = () => intent('previous');
 $('next-button').onclick = () => intent('next');
-$('go').onclick = () => { if ($('jump').reportValidity() && $('jump').value) void intent('jump', { page: $('jump').valueAsNumber }); };
-$('jump').onkeydown = (e) => { if (e.key === 'Enter') $('go').click(); };
+// The field always shows the current slide; a typed number jumps on Enter or blur, anything else snaps back.
+$('jump').onchange = async () => {
+  const page = $('jump').valueAsNumber;
+  if (Number.isInteger(page) && page >= 1 && page <= state?.page_count && page !== state.page) await intent('jump', { page });
+  $('jump').value = state?.page ?? '';
+};
+$('jump').onkeydown = (e) => {
+  if (e.key === 'Escape') $('jump').value = state?.page ?? '';
+  if (e.key === 'Enter' || e.key === 'Escape') $('jump').blur();
+};
 for (const b of document.querySelectorAll('[data-intent]')) b.onclick = () => intent(b.dataset.intent);
 for (const b of document.querySelectorAll('[data-window]')) b.onclick = async () => {
   try { await call('audience_window', { action: b.dataset.window }); await refresh(); }

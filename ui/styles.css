@@ -22,7 +22,14 @@ h2, h3 { font-size: .9375rem; }
 .detail, dt, .font-control, #audience-window-status { color: var(--muted); font-size: .8125rem; }
 .app-bar, .controls, .panel-head, .dialog-head, .status-line { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .app-bar { min-height: 4rem; padding: .5rem var(--gutter); border-bottom: 1px solid var(--line); background: var(--base); }
-h1 { margin-inline-end: auto; font-size: 1.0625rem; overflow-wrap: anywhere; min-width: 0; }
+h1 { flex: 1 1 0; min-width: 6rem; font-size: 1.0625rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Narrow windows: tighter bar; it wraps rather than clip if still too wide. */
+@media (max-width: 60rem) {
+  .app-bar { gap: .35rem; }
+  .app-bar button { padding-inline: .55rem; font-size: .8125rem; }
+  .app-mark, #open-shortcut { display: none; }
+  h1 { min-width: 4rem; }
+}
 .app-mark { display: grid; place-items: center; flex: none; width: 1.75rem; height: 1.75rem; border-radius: .5rem; background: var(--ink); }
 .app-mark::before { content: ''; width: .875rem; height: .5625rem; border-radius: 2px; background: var(--base); }
 
@@ -84,8 +91,16 @@ main > :not(#workspace) { flex-shrink: 0; }
 #workspace { flex: 1; min-height: 0; display: grid; gap: var(--gap); }
 nav { position: relative; display: flex; flex-wrap: wrap; align-items: start; gap: var(--gap); }
 #nav-audience-slot:empty { display: none; }
-#nav-audience-slot { border-inline-start: 1px solid var(--line); padding-inline-start: var(--gap); }
-.jump-group { padding-inline-start: .5rem; border-inline-start: 1px solid var(--line); }
+.jump-group { display: flex; align-items: center; gap: .4rem; color: var(--muted); font-size: .8125rem; font-weight: 600; }
+.jump-group input { width: 3.75rem; color: var(--ink); font-size: .9375rem; font-weight: 650; text-align: center; }
+.segmented { display: inline-flex; }
+.segmented > button { border-radius: 0; }
+.segmented > button + button { margin-inline-start: -1px; }
+.segmented > button:first-child { border-start-start-radius: .5rem; border-end-start-radius: .5rem; }
+.segmented > button:last-child { border-start-end-radius: .5rem; border-end-end-radius: .5rem; }
+.segmented > button:is(:hover, :focus-visible, [aria-pressed=true], .primary) { position: relative; z-index: 1; }
+/* Live output actions sit at the end of the controls row. */
+#nav-audience-slot { margin-inline-start: auto; }
 #outline { position: absolute; z-index: 1; inset: calc(100% + .25rem) 0 auto; padding: .5rem; border: 1px solid var(--edge); border-radius: .5rem; background: var(--panel); }
 #outline-list { width: min(16rem, 100%); }
 #empty-state { display: grid; align-content: center; justify-items: start; flex: 1; }
@@ -212,7 +227,6 @@ dialog h2 { font-size: 1.2rem; }
   [data-layout=standard] .notes h2 { white-space: nowrap; }
   [data-layout=standard] .notes > .controls button { padding-inline: .5rem; font-size: .8125rem; }
   [data-layout=standard] .next .frame { width: min(100%, 15dvh * 16 / 9); }
-  #nav-audience-slot { flex-basis: 100%; border-inline-start: 0; padding-inline-start: 0; border-top: 1px solid var(--line); padding-top: .35rem; }
 }
 @media (max-width: 39rem) {
   .details-dialog { inset: 7rem var(--gutter) auto; max-height: calc(100dvh - 8rem); }
