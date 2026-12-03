@@ -13,13 +13,21 @@
     <button data-window="toggle">Show / hide audience</button>
     <button data-window="fullscreen">Audience fullscreen</button>
     <button data-window="swap">Swap displays</button>
+    <button id="layout-toggle" type="button" aria-expanded="false" aria-controls="layout-editor">Layout</button>
   </header>
   <p id="error" role="alert"></p>
+  <section id="layout-editor" aria-labelledby="layout-title" hidden>
+    <div class="controls">
+      <h2 id="layout-title">Layout</h2>
+      <button id="layout-reset" type="button">Reset layout</button>
+      <span id="layout-live" role="status" aria-live="polite"></span>
+    </div>
+    <p id="layout-hint" hidden>All widgets hidden. Open PDF, navigation, overview and output controls remain.</p>
+    <div id="layout-rows"></div>
+  </section>
   <main>
-    <section class="preview" aria-label="Slide previews">
-      <figure class="current"><figcaption>Current</figcaption><div><img id="current" alt="Current slide" hidden></div></figure>
-      <figure class="next"><figcaption>Next</figcaption><div><img id="next" alt="Next slide" hidden></div></figure>
-    </section>
+    <figure class="current" data-widget="current"><figcaption>Current</figcaption><div><img id="current" alt="Current slide" hidden></div></figure>
+    <figure class="next" data-widget="next"><figcaption>Next</figcaption><div><img id="next" alt="Next slide" hidden></div></figure>
     <nav aria-label="Slides">
       <button id="previous" disabled>Previous</button>
       <button id="next-button" disabled>Next</button>
@@ -28,6 +36,11 @@
       <span id="counter">No deck</span>
       <button id="go" disabled>Go</button>
       <button id="overview-toggle" aria-expanded="false" aria-controls="overview" disabled>Show overview</button>
+      <div class="controls" role="group" aria-label="Audience output">
+        <span id="output" role="status">No slide</span>
+        <button id="blank" data-intent="toggle_blank" aria-pressed="false">Black screen</button>
+        <button id="freeze" data-intent="toggle_freeze" aria-pressed="false">Freeze slide</button>
+      </div>
     </nav>
     <section id="overview" hidden>
       <div class="controls">
@@ -37,7 +50,7 @@
       </div>
       <div id="thumbnails"></div>
     </section>
-    <section class="notes">
+    <section class="notes" data-widget="notes">
       <h2><label for="notes">Speaker notes</label></h2>
       <textarea id="notes" rows="6" disabled></textarea>
       <div class="controls">
@@ -46,7 +59,7 @@
         <span id="note-status" role="status"></span>
       </div>
     </section>
-    <section class="timing">
+    <section class="timing" data-widget="timing">
       <h2>Timing</h2>
       <dl>
         <div><dt>Elapsed</dt><dd id="elapsed">00:00</dd></div>
@@ -59,12 +72,6 @@
         <label>Target minutes <input id="duration" type="number" min="1" max="1440" value="20"></label>
         <button id="pause">Start timer</button>
         <button id="reset">Reset timer</button>
-      </div>
-      <hr>
-      <p id="output" role="status">No slide</p>
-      <div class="controls">
-        <button id="blank" data-intent="toggle_blank" aria-pressed="false">Black screen</button>
-        <button id="freeze" data-intent="toggle_freeze" aria-pressed="false">Freeze slide</button>
       </div>
     </section>
   </main>

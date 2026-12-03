@@ -1,4 +1,5 @@
 import { call, subscribe, createImageSlot, createRefresh } from './bridge.js';
+import { initLayoutEditor } from './layout-editor.js';
 
 const $ = (id) => document.getElementById(id);
 const current = createImageSlot($('current'), report), next = createImageSlot($('next'), report);
@@ -134,7 +135,7 @@ $('overview-next').onclick = () => { overviewStart += BATCH; renderOverview(); }
 const keys = { ArrowLeft: 'previous', PageUp: 'previous', ArrowRight: 'next', PageDown: 'next', ' ': 'next', b: 'toggle_blank', B: 'toggle_blank', f: 'toggle_freeze', F: 'toggle_freeze' };
 window.addEventListener('keydown', (event) => {
   if (event.altKey || event.ctrlKey || event.metaKey || event.defaultPrevented || !state?.page ||
-      event.target.closest?.('input, textarea, select, [contenteditable]') ||
+      event.target.closest?.('input, textarea, select, [contenteditable], #layout-editor, #layout-toggle') ||
       (event.key === ' ' && event.target.closest?.('button'))) return;
   if (Object.hasOwn(keys, event.key)) {
     event.preventDefault();
@@ -144,6 +145,7 @@ window.addEventListener('keydown', (event) => {
     void intent('jump', { page: event.key === 'Home' ? 1 : state.page_count });
   }
 });
+initLayoutEditor();
 function clock() { $('clock').textContent = new Date().toLocaleTimeString(); }
 clock();
 subscribe(refresh).catch(report).then(refresh);
