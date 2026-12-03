@@ -91,7 +91,8 @@ nav { display: flex; flex-wrap: wrap; align-items: start; gap: var(--gap); }
 #error-title { color: var(--red); }
 #error { margin-block: .35rem .65rem; overflow-wrap: anywhere; }
 .current, .notes { grid-column: span 3; }
-.next, .timing { grid-column: span 1; }
+.next { grid-column: span 1; }
+.timing { grid-column: 1 / -1; }
 main.custom > [data-widget] { grid-column: span var(--span, 1); }
 .frame { position: relative; display: grid; place-items: center; overflow: hidden; aspect-ratio: 16 / 9; background: var(--base); color: var(--muted); border: 1px solid var(--line); border-radius: .25rem; }
 .frame img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain; }
@@ -109,7 +110,7 @@ textarea { display: block; width: 100%; min-height: 7rem; resize: vertical; back
 .notes[data-height=short] textarea { height: 5rem; min-height: 0; }
 .notes[data-height=tall] textarea { height: min(50vh, 28rem); }
 .timing { overflow-wrap: anywhere; }
-.timing dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.5rem), 1fr)); gap: .5rem; margin: 0 0 .65rem; }
+.timing dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr)); gap: .5rem; margin: 0; }
 .timing dl div { padding: .45rem .55rem; background: var(--base); border-radius: .375rem; }
 dd { margin: 0; font-size: 1.125rem; font-weight: 650; }
 #status { margin-top: .5rem; font-weight: 650; }
@@ -163,8 +164,7 @@ dialog h2 { font-size: 1.2rem; }
 #discard-detail { margin-block: .55rem .9rem; }
 .details-dialog { position: fixed; inset: 4.5rem var(--gutter) auto auto; margin: 0; z-index: 3; max-height: calc(100dvh - 5.5rem); }
 .details-dialog .dialog-head { margin-bottom: .75rem; }
-#timer-dialog-slot .timing { padding: 0; border: 0; }
-#timer-dialog-slot .timing h2 { display: none; }
+#timer-dialog { overflow-wrap: anywhere; }
 
 .audience { height: 100vh; background: #000; overflow: hidden; }
 .audience img { display: block; width: 100%; height: 100%; object-fit: contain; }

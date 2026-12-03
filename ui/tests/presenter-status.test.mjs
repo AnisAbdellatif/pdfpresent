@@ -24,6 +24,9 @@ test('shows the held public page, suppresses the preview on blackout or hidden w
     assert.equal(element('audience-headline').textContent, 'Slide 5 held · you are on 7');
     assert.equal(element('timer-compact').textContent, '00:58 · One minute or less · Paused');
     assert.equal(element('pause').textContent, 'Resume timer');
+    assert.equal(element('elapsed').textContent, '19:02');
+    assert.equal(element('remaining').textContent, '00:58');
+    assert.equal(element('slide-time').textContent, '00:10');
     renderStatus({ ...state, blank: true, audience_page: null }, image);
     assert.equal(element('output').textContent, 'Black');
     assert.equal(element('audience-placeholder').hidden, true);
@@ -37,7 +40,7 @@ test('shows the held public page, suppresses the preview on blackout or hidden w
   } finally { if (prior === undefined) delete globalThis.document; else globalThis.document = prior; }
 });
 
-test('migrates existing custom widget layouts and validates placement independently', () => {
-  assert.deepEqual(viewPreference(null, 'custom'), { preset: 'custom', audience: 'popup', timer: 'popup' });
-  assert.deepEqual(viewPreference({ preset: 'focus', audience: 'pinned', timer: 'unknown' }), { preset: 'focus', audience: 'pinned', timer: 'popup' });
+test('migrates existing layouts and ignores the retired timer placement', () => {
+  assert.deepEqual(viewPreference(null, 'custom'), { preset: 'custom', audience: 'popup' });
+  assert.deepEqual(viewPreference({ preset: 'focus', audience: 'pinned', timer: 'pinned' }), { preset: 'focus', audience: 'pinned' });
 });

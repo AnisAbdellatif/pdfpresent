@@ -5,13 +5,12 @@ const WIDTHS = [[1, '1/4'], [2, '1/2'], [3, '3/4'], [4, 'Full']];
 const HEIGHTS = [['auto', 'Auto'], ['short', 'Short'], ['tall', 'Tall']];
 const VIEW_KEY = 'pdf-presenter-next.presenter-view.v1';
 const presets = ['standard', 'focus', 'custom'];
-const placements = ['audience', 'timer'];
+const popupKeys = ['audience', 'timer'];
 
 export function viewPreference(value, fallback = 'standard') {
   return {
     preset: presets.includes(value?.preset) ? value.preset : fallback,
     audience: value?.audience === 'pinned' ? 'pinned' : 'popup',
-    timer: value?.timer === 'pinned' ? 'pinned' : 'popup',
   };
 }
 
@@ -40,7 +39,7 @@ export function initLayoutEditor() {
   const main = document.querySelector('main'), panel = $('layout-editor'), trigger = $('layout-toggle'), list = $('layout-rows');
   const nodes = { nav: main.querySelector(':scope > nav'), rail: $('focus-rail'), empty: $('empty-state') };
   for (const id in NAMES) nodes[id] = main.querySelector(`[data-widget="${id}"]`);
-  const baseOrder = ['empty', 'nav', 'current', 'next', 'notes', 'timing', 'rail'].map(id => nodes[id]);
+  const baseOrder = ['empty', 'nav', 'current', 'next', 'timing', 'notes', 'rail'].map(id => nodes[id]);
   const audienceControls = $('audience-controls');
   let layout = loadLayout();
   const fallback = isDefaultLayout(layout) ? 'standard' : 'custom';
@@ -49,12 +48,12 @@ export function initLayoutEditor() {
 
   const editor = dialogControls(panel, trigger, $('layout-close'));
   const popups = {};
-  for (const key of placements) {
+  for (const key of popupKeys) {
     const dialog = $(`${key}-dialog`), button = $(`${key}-trigger`);
     const popup = popups[key] = dialogControls(dialog, button, $(`${key}-close`));
     button.onclick = () => {
-      if (view[key] === 'pinned') {
-        $(key === 'audience' ? 'audience-toggle' : 'pause').focus();
+      if (key === 'audience' && view.audience === 'pinned') {
+        $('audience-toggle').focus();
       } else if (dialog.open) {
         popup.dismiss();
       } else {
@@ -66,7 +65,7 @@ export function initLayoutEditor() {
   }
   window.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape' || event.defaultPrevented || panel.open || $('overview').open || $('discard-dialog').open) return;
-    for (const key of placements) {
+    for (const key of popupKeys) {
       if (!$(`${key}-dialog`).open) continue;
       event.preventDefault();
       popups[key].dismiss();
@@ -101,17 +100,15 @@ export function initLayoutEditor() {
     document.body.dataset.layout = preset;
     main.classList.toggle('custom', custom);
     nodes.rail.hidden = !focus;
-    for (const key of placements) {
-      const button = $(`${key}-trigger`);
-      button.hidden = !focus;
-      if (!focus || view[key] === 'pinned') {
-        popups[key].dismiss();
-        button.removeAttribute('aria-expanded');
-        button.removeAttribute('aria-haspopup');
-      } else {
-        button.setAttribute('aria-haspopup', 'dialog');
-        button.setAttribute('aria-expanded', $(`${key}-dialog`).open);
-      }
+    const button = $('audience-trigger');
+    button.hidden = !focus;
+    if (!focus || view.audience === 'pinned') {
+      popups.audience.dismiss();
+      button.removeAttribute('aria-expanded');
+      button.removeAttribute('aria-haspopup');
+    } else {
+      button.setAttribute('aria-haspopup', 'dialog');
+      button.setAttribute('aria-expanded', $('audience-dialog').open);
     }
     const audienceSummary = $('audience-summary');
     const audienceParent = !focus ? $('nav-audience-slot') : view.audience === 'pinned' ? nodes.rail : $('audience-dialog-slot');
@@ -119,10 +116,8 @@ export function initLayoutEditor() {
     if (audienceSummary.parentElement !== summaryParent) summaryParent.prepend(audienceSummary);
     if (audienceControls.parentElement !== audienceParent) audienceParent.append(audienceControls);
     if (focus) {
-      const pinned = [nodes.current, nodes.next];
+      const pinned = [nodes.current, nodes.next, nodes.timing];
       if (view.audience === 'pinned') pinned.push(audienceSummary, audienceControls);
-      if (view.timer === 'pinned') pinned.push(nodes.timing);
-      else if (nodes.timing.parentElement !== $('timer-dialog-slot')) $('timer-dialog-slot').append(nodes.timing);
       place(nodes.rail, pinned);
       place(main, [nodes.empty, nodes.rail, nodes.notes, nodes.nav]);
     } else {
@@ -151,7 +146,7 @@ export function initLayoutEditor() {
     $('layout-live').textContent = message;
   }
   trigger.onclick = () => {
-    for (const key of placements) popups[key].dismiss();
+    for (const key of popupKeys) popups[key].dismiss();
     editor.open(true);
   };
   panel.addEventListener('change', (e) => {
@@ -172,9 +167,8 @@ export function initLayoutEditor() {
       render();
       return;
     }
-    if (placements.includes(button?.dataset.placement)) {
-      const { placement, value } = button.dataset;
-      updateView({ ...view, [placement]: value });
+    if (button?.dataset.placement === 'audience') {
+      updateView({ ...view, audience: button.dataset.value });
       render();
       return;
     }

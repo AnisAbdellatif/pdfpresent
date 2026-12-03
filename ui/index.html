@@ -12,7 +12,7 @@
     <h1 id="title">PDF Presenter Next</h1>
     <span id="focus-counter" class="state-chip" aria-label="Current slide and total">No deck</span>
     <button id="audience-trigger" class="compact" type="button" data-mode="noslide" data-visibility="unknown" aria-haspopup="dialog" aria-expanded="false" aria-controls="audience-dialog" hidden>Audience: <span id="audience-compact">No slide</span></button>
-    <button id="timer-trigger" class="compact" type="button" data-state="stopped" aria-haspopup="dialog" aria-expanded="false" aria-controls="timer-dialog" hidden>Timer: <span id="timer-compact">Stopped</span></button>
+    <button id="timer-trigger" class="compact" type="button" data-state="stopped" aria-haspopup="dialog" aria-expanded="false" aria-controls="timer-dialog">Timing: <span id="timer-compact">Stopped</span></button>
     <button id="layout-toggle" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="layout-editor">Layout</button>
     <button id="open" class="primary" type="button">Open PDF <kbd id="open-shortcut">Ctrl+O</kbd></button>
   </header>
@@ -119,6 +119,15 @@
       <figcaption id="next-label">Next slide · Private preview</figcaption>
       <div class="frame"><img id="next" alt="Next slide" hidden><span id="next-placeholder">No slide</span></div>
     </figure>
+    <section class="timing" data-widget="timing">
+      <h2>Timing</h2>
+      <dl>
+        <div><dt>Elapsed</dt><dd id="elapsed">00:00</dd></div>
+        <div><dt>Remaining</dt><dd id="remaining">20:00</dd></div>
+        <div><dt>Current slide</dt><dd id="slide-time">00:00</dd></div>
+        <div><dt>Local time</dt><dd id="clock">—</dd></div>
+      </dl>
+    </section>
     <section class="notes" data-widget="notes">
       <div class="panel-head">
         <h2><label for="notes">Speaker notes</label></h2>
@@ -131,31 +140,6 @@
         <button id="import-notes" type="button" disabled>Import notes…</button>
         <span id="note-status" class="detail" role="status"></span>
       </div>
-    </section>
-    <section class="timing" data-widget="timing">
-      <h2>Timing</h2>
-      <dl>
-        <div><dt>Elapsed</dt><dd id="elapsed">00:00</dd></div>
-        <div><dt>Remaining</dt><dd id="remaining">20:00</dd></div>
-        <div><dt>Current slide</dt><dd id="slide-time">00:00</dd></div>
-        <div><dt>Local time</dt><dd id="clock">—</dd></div>
-      </dl>
-      <div class="controls">
-        <label>Target <input id="duration" type="number" min="1" max="1440" value="20" aria-label="Target time in minutes"> min</label>
-        <button id="pause" class="primary" type="button">Start timer</button>
-        <button id="reset" type="button">Reset</button>
-      </div>
-      <p id="status" data-state="stopped">Timer stopped</p>
-      <form id="slide-target">
-        <div class="controls">
-          <label>Slide target (seconds) <input type="number" min="1" max="86400" step="1" aria-describedby="slide-target-hint" disabled></label>
-          <button type="submit" disabled>Save</button>
-        </div>
-        <p id="slide-target-hint">Blank clears the target. Targets reset when you open a PDF.</p>
-        <p id="slide-target-readout">No slide target</p>
-      </form>
-      <button id="import-targets" type="button" disabled>Import slide targets…</button>
-      <span id="target-import-status" class="detail" role="status"></span>
     </section>
   </main>
 
@@ -183,14 +167,6 @@
           <button type="button" data-placement="audience" data-value="pinned" aria-pressed="true">Pinned on screen</button>
         </div>
       </div>
-      <div role="group" aria-labelledby="timer-placement-title">
-        <h3 id="timer-placement-title">Timer</h3>
-        <div class="controls">
-          <button type="button" data-placement="timer" data-value="popup" aria-pressed="false">Popup</button>
-          <button type="button" data-placement="timer" data-value="pinned" aria-pressed="true">Pinned on screen</button>
-        </div>
-      </div>
-      <p class="detail">Audience mode and time left stay visible when controls are in popups.</p>
     </div>
     <div id="layout-custom" class="layout-section" hidden>
       <h3>Widgets</h3>
@@ -230,8 +206,23 @@
     <div id="audience-dialog-slot"></div>
   </dialog>
   <dialog id="timer-dialog" class="details-dialog" aria-labelledby="timer-dialog-title">
-    <div class="dialog-head"><h2 id="timer-dialog-title">Timer</h2><button id="timer-close" type="button" autofocus>Close</button></div>
-    <div id="timer-dialog-slot"></div>
+    <div class="dialog-head"><h2 id="timer-dialog-title">Timing</h2><button id="timer-close" type="button" autofocus>Close</button></div>
+    <div class="controls">
+      <label>Target <input id="duration" type="number" min="1" max="1440" value="20" aria-label="Target time in minutes"> min</label>
+      <button id="pause" class="primary" type="button">Start timer</button>
+      <button id="reset" type="button">Reset</button>
+    </div>
+    <p id="status" data-state="stopped">Timer stopped</p>
+    <form id="slide-target">
+      <div class="controls">
+        <label>Slide target (seconds) <input type="number" min="1" max="86400" step="1" aria-describedby="slide-target-hint" disabled></label>
+        <button type="submit" disabled>Save</button>
+      </div>
+      <p id="slide-target-hint">Blank clears the target. Targets reset when you open a PDF.</p>
+      <p id="slide-target-readout">No slide target</p>
+    </form>
+    <button id="import-targets" type="button" disabled>Import slide targets…</button>
+    <span id="target-import-status" class="detail" role="status"></span>
   </dialog>
   <script type="module" src="presenter.js"></script>
 </body>
