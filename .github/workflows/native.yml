@@ -96,7 +96,7 @@ jobs:
             ${{ runner.temp }}/xvfb.log
             e2e-failure.png
       - name: Require macOS signing for tag builds
-        if: runner.os == 'macOS' && github.ref_type == 'tag' && env.HAS_SIGNING != 'true'
+        if: runner.os == 'macOS' && github.event_name == 'push' && github.ref_type == 'tag' && env.HAS_SIGNING != 'true'
         run: |
           echo "::error::APPLE_CERTIFICATE is missing in the release environment: a tag build must not ship unsigned macOS apps"
           exit 1

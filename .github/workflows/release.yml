@@ -118,7 +118,7 @@ jobs:
       - name: Build signed apt and rpm repositories
         env:
           # A real release must not skip signing silently (a dry run may).
-          REQUIRE_REPO_SIGNING: ${{ github.ref_type == 'tag' && '1' || '' }}
+          REQUIRE_REPO_SIGNING: ${{ github.event_name == 'push' && github.ref_type == 'tag' && '1' || '' }}
           REPO_GPG_PRIVATE_KEY: ${{ secrets.LINUX_REPO_GPG_PRIVATE_KEY }}
           REPO_GPG_PASSPHRASE: ${{ secrets.LINUX_REPO_GPG_PASSPHRASE }}
         run: |

@@ -34,7 +34,7 @@ def verify(file, sig, pubkey_b64, tmp, version):
     minisig.write_bytes(base64.b64decode(sig))
     subprocess.run(["minisign", "-V", "-p", pub, "-x", minisig, "-m", file], check=True, capture_output=True)
     # requireSignedVersion: the signed (trusted) comment must carry the feed version.
-    if f"\tversion:{version}" not in base64.b64decode(sig).decode().split("trusted comment:")[-1].split("\n")[0]:
+    if f"version:{version}" not in base64.b64decode(sig).decode().split("trusted comment:")[-1].split("\n")[0].split("\t"):
         sys.exit(f"{file.name}: signature is not bound to version {version} (sign with --app-version)")
 
 
