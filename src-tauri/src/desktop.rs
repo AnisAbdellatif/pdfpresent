@@ -96,6 +96,8 @@ fn changed(app: &tauri::AppHandle) {
 
 #[derive(Serialize)]
 #[serde(untagged)]
+// Short-lived value built per call and serialized once; boxing would complicate serde flatten.
+#[allow(clippy::large_enum_variant)]
 enum ViewState {
     Presenter {
         #[serde(flatten)]
