@@ -125,10 +125,10 @@ test('slide target field reverts when a save is dropped, and keeps a saved value
   dropped.update(page(2, 30));
   dropped.input.value = '45';
   await dropped.submit();
-  assert.equal(dropped.input.value, '30');
+  assert.equal(dropped.input.value, 30);
   const saved = harness((data) => saved.update(page(2, data.seconds)));
   saved.update(page(2, 30));
   saved.input.value = '45';
   await saved.submit();
-  assert.equal(saved.input.value, '45');
+  assert.equal(saved.input.value, 45);
 });
