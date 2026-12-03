@@ -128,6 +128,8 @@ jobs:
           # WiX (MSI) rejects pre-release versions such as 1.2.0-beta.1; NSIS takes full semver.
           version=$(sed -nE 's/^[[:space:]]*"version": "(.*)",?$/\1/p' src-tauri/tauri.conf.json | head -1)
           if [[ "$RUNNER_OS" == Windows && "$version" == *-* ]]; then args+=(--bundles nsis); fi
+          # Tauri's default bundle set skips rpm on Debian-based runners.
+          if [[ "$RUNNER_OS" == Linux ]]; then args+=(--bundles deb rpm appimage); fi
           if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then args+=(--config '{"bundle":{"createUpdaterArtifacts":true}}'); fi
           npx --yes @tauri-apps/cli@2.11.4 build --features desktop ${args[@]+"${args[@]}"} -- --locked
       - name: Verify macOS signature and notarization
