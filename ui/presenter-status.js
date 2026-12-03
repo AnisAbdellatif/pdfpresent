@@ -71,8 +71,8 @@ export function renderStatus(s, audienceImage, warnings = { talk: WARNING_DEFAUL
   $('audience-placeholder').hidden = publicPage != null || (visible && s.blank);
   setText('audience-placeholder', visible ? 'No slide' : windowText);
   void audienceImage(s.deck_id, publicPage);
-  setText('audience-headline', visibility === 'hidden' ? 'Audience window is hidden' : !visible ? windowText : s.blank ? 'Black screen · slide hidden' : publicPage == null ? 'No slide on screen' : s.frozen ? `Slide ${publicPage} held · you are on ${s.page}` : `Slide ${publicPage} · same as you`);
-  const detail = visibility === 'hidden' ? 'Show the audience window to go public.' : !visible ? '' : s.blank ? 'Navigate privately. Turn off Black screen to reveal.' : s.frozen ? 'Navigate privately. Turn off Freeze slide to go live.' : s.page ? 'Audience follows your navigation.' : 'Open a PDF to start presenting.';
+  setText('audience-headline', visibility === 'hidden' ? 'Audience window is hidden' : !visible ? windowText : s.blank ? (s.frozen ? 'Black screen · freeze on underneath' : 'Black screen · slide hidden') : publicPage == null ? 'No slide on screen' : s.frozen ? `Slide ${publicPage} held · you are on ${s.page}` : `Slide ${publicPage} · same as you`);
+  const detail = visibility === 'hidden' ? 'Show the audience window to go public.' : !visible ? '' : s.blank ? (s.frozen ? 'Turning off Black screen shows the held slide, not this one. Choose Live to show your slide.' : 'Navigate privately. Turn off Black screen to reveal.') : s.frozen ? 'Navigate privately. Turn off Freeze slide to go live.' : s.page ? 'Audience follows your navigation.' : 'Open a PDF to start presenting.';
   setText('audience-detail', [detail, visible && display].filter(Boolean).join(' '));
   setText('audience-toggle-label', visible ? 'Hide audience window' : visibility === 'hidden' ? 'Show audience window' : 'Audience window');
   setText('audience-fullscreen-label', s.audience_fullscreen ? 'Exit fullscreen' : 'Fullscreen');
@@ -82,8 +82,8 @@ export function renderStatus(s, audienceImage, warnings = { talk: WARNING_DEFAUL
   $('blank').disabled = !s.page && !s.blank;
   $('freeze').disabled = !s.page;
   $('live').disabled = !s.page;
-  for (const [id, on] of [['live', !s.blank && !s.frozen], ['blank', s.blank], ['freeze', s.frozen && !s.blank]]) $(id).setAttribute('aria-pressed', on);
-  setText('current-cue', !s.page ? '' : !visible ? windowText : s.blank ? 'Audience sees black' : s.frozen ? `Audience holds slide ${publicPage ?? '—'}` : publicPage === s.page ? 'Audience sees this slide' : 'Audience follows the current slide');
+  for (const [id, on] of [['live', !s.blank && !s.frozen], ['blank', s.blank], ['freeze', s.frozen]]) $(id).setAttribute('aria-pressed', on);
+  setText('current-cue', !s.page ? '' : !visible ? windowText : s.blank ? (s.frozen ? 'Audience sees black · freeze armed' : 'Audience sees black') : s.frozen ? `Audience holds slide ${publicPage ?? '—'}` : publicPage === s.page ? 'Audience sees this slide' : 'Audience follows the current slide');
   $('current-cue').dataset.mode = visible ? mode : 'noslide';
 
   const position = $('slide-progress');

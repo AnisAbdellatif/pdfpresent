@@ -299,12 +299,20 @@ async fn save_project(
                 return Ok(false);
             }
         }
+        let save = saving
+            .0
+            .session
+            .lock()
+            .map_err(|_| "Session lock failed.")?
+            .project_snapshot(deck_id, drafts)?;
+        // Write without the session lock so slide changes stay responsive.
+        let source = save.write(&path)?;
         saving
             .0
             .session
             .lock()
             .map_err(|_| "Session lock failed.")?
-            .save_project(deck_id, &path, drafts)?;
+            .finish_project_save(save, source);
         notify(&app, "presenter");
         Ok(true)
     })
@@ -379,17 +387,22 @@ fn open_received(app: &tauri::AppHandle, urls: Vec<tauri::Url>) {
         }
         .await;
         if let Err(error) = result {
-            let mut dialog = error_app
-                .dialog()
-                .message(error)
-                .title("Could not open presentation")
-                .kind(MessageDialogKind::Error);
-            if let Some(presenter) = error_app.get_webview_window("presenter") {
-                dialog = dialog.parent(&presenter);
-            }
-            dialog.show(|_| {});
+            show_open_error(&error_app, error);
         }
     });
+}
+
+/// Release Windows builds have no console, so open failures must be shown, not printed.
+fn show_open_error(app: &tauri::AppHandle, error: String) {
+    let mut dialog = app
+        .dialog()
+        .message(error)
+        .title("Could not open presentation")
+        .kind(MessageDialogKind::Error);
+    if let Some(presenter) = app.get_webview_window("presenter") {
+        dialog = dialog.parent(&presenter);
+    }
+    dialog.show(|_| {});
 }
 
 #[tauri::command]
@@ -670,6 +683,14 @@ async fn audience_window(
     Ok(())
 }
 
+/// Last cleanup before the process goes away: drops the deck so a project's temp PDF is deleted.
+fn release_for_exit(app: &tauri::AppHandle) {
+    app.state::<displays::Displays>().stop_awake();
+    if let Ok(mut session) = app.state::<Shared>().session.lock() {
+        *session = Session::default();
+    }
+}
+
 pub fn run(path: Option<PathBuf>, context: tauri::Context<tauri::Wry>) -> Result<(), String> {
     let builder = tauri::Builder::default();
     #[cfg(all(feature = "e2e", debug_assertions))]
@@ -690,6 +711,8 @@ pub fn run(path: Option<PathBuf>, context: tauri::Context<tauri::Wry>) -> Result
         .manage(displays::Displays::default())
         .manage(OutputGate::default())
         .manage(BlackReady::default())
+        .manage(updater::PendingUpdate::default())
+        .manage(updater::Checking::default())
         .on_window_event(|window, event| {
             if window.label() == "presenter"
                 && let tauri::WindowEvent::CloseRequested { api, .. } = event
@@ -713,7 +736,8 @@ pub fn run(path: Option<PathBuf>, context: tauri::Context<tauri::Wry>) -> Result
             audience_black_ready,
             updater::get_update_channel,
             updater::set_update_channel,
-            updater::check_for_updates
+            updater::check_for_updates,
+            updater::install_update
         ])
         .setup(move |app| {
             updater::check_on_start(app.handle().clone());
@@ -745,6 +769,7 @@ pub fn run(path: Option<PathBuf>, context: tauri::Context<tauri::Wry>) -> Result
             });
             if let Some(path) = path {
                 let handle = app.handle().clone();
+                let handle_for_error = handle.clone();
                 let host = app.state::<Shared>().inner().clone();
                 tauri::async_runtime::spawn(async move {
                     let result = match Opening::begin(host) {
@@ -752,7 +777,7 @@ pub fn run(path: Option<PathBuf>, context: tauri::Context<tauri::Wry>) -> Result
                         Err(error) => Err(error),
                     };
                     if let Err(error) = result {
-                        eprintln!("Could not open PDF: {error}");
+                        show_open_error(&handle_for_error, error);
                     }
                 });
             }
@@ -767,7 +792,7 @@ pub fn run(path: Option<PathBuf>, context: tauri::Context<tauri::Wry>) -> Result
                 api.prevent_exit();
                 request_presenter_exit(app);
             }
-            tauri::RunEvent::Exit => app.state::<displays::Displays>().stop_awake(),
+            tauri::RunEvent::Exit => release_for_exit(app),
             #[cfg(target_os = "macos")]
             tauri::RunEvent::Opened { urls } => open_received(app, urls),
             _ => {}

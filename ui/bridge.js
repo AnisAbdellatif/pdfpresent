@@ -3,11 +3,12 @@ const { listen } = window.__TAURI__.event;
 export const call = (command, args) => invoke(command, args);
 export const subscribe = (handler, event = 'presentation-changed') => listen(event, handler);
 export function createImageSlot(image, onError = console.error, maxSide) {
-  let generation = 0, url = null, key, displayedDeck, inflight;
-  return async (deckId, page) => {
+  let generation = 0, url = null, key, displayedDeck, inflight, retries = 0, retryKey;
+  return async function slot(deckId, page) {
     const nextKey = deckId == null || page == null ? null : `${deckId}:${page}`;
     if (key === nextKey) return;
     key = nextKey;
+    if (retryKey !== nextKey) { retryKey = nextKey; retries = 0; }
     const request = ++generation;
     if (nextKey === null || displayedDeck !== deckId) {
       image.hidden = true;
@@ -36,7 +37,17 @@ export function createImageSlot(image, onError = console.error, maxSide) {
       displayedDeck = deckId;
       pendingUrl = null;
     } catch (error) {
-      if (request === generation) { key = undefined; onError(error); }
+      if (request === generation) {
+        key = undefined;
+        image.hidden = true;
+        image.removeAttribute('src');
+        if (url) URL.revokeObjectURL(url);
+        url = null;
+        displayedDeck = undefined;
+        onError(error);
+        // Retry a transient render failure; navigation bumps generation and cancels it.
+        if (retries++ < 2) setTimeout(() => { if (request === generation) void slot(deckId, page); }, 1000);
+      }
     } finally {
       if (pendingUrl) URL.revokeObjectURL(pendingUrl);
       inflight = null;

@@ -9,6 +9,7 @@ use std::{
     io::Cursor,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
+    time::SystemTime,
 };
 
 // Keep document, page, and bitmap destruction inside the same lock as their creation.
@@ -58,6 +59,8 @@ pub struct PdfDocument {
     path: PathBuf,
     pages: u32,
     title: String,
+    // Length and mtime at open; temporary (project) copies are private and skip the check.
+    stamp: Option<(u64, Option<SystemTime>)>,
     _temporary: Option<Arc<tempfile::NamedTempFile>>,
 }
 
@@ -67,6 +70,7 @@ impl PdfDocument {
             .canonicalize()
             .map_err(|e| format!("Cannot open PDF: {e}"))?;
         let reader = open_reader(&path)?;
+        let stamp = Some(stamp(&reader)?);
         let renderer = PDFIUM.lock().map_err(|_| "PDF renderer lock is poisoned")?;
         let (_, pdfium) = renderer.as_ref().ok_or("PDF renderer is not initialized")?;
         let document = pdfium
@@ -85,6 +89,7 @@ impl PdfDocument {
             path,
             pages,
             title,
+            stamp,
             _temporary: None,
         })
     }
@@ -95,6 +100,7 @@ impl PdfDocument {
     ) -> Result<Self, String> {
         let mut document = Self::open(file.path())?;
         document._temporary = Some(Arc::new(file));
+        document.stamp = None;
         document.title = title;
         document.render_png(1)?;
         Ok(document)
@@ -109,6 +115,15 @@ impl PdfDocument {
     }
     pub fn pages(&self) -> u32 {
         self.pages
+    }
+
+    /// Opens the PDF, refusing a plain PDF whose file changed since it was opened.
+    pub(crate) fn reader(&self) -> Result<File, String> {
+        let reader = open_reader(&self.path)?;
+        if self.stamp.is_some() && self.stamp != Some(stamp(&reader)?) {
+            return Err("The PDF changed on disk. Reopen it to continue.".into());
+        }
+        Ok(reader)
     }
 
     pub fn render_png(&self, page: u32) -> Result<Vec<u8>, String> {
@@ -126,7 +141,7 @@ impl PdfDocument {
         let index = (page - 1)
             .try_into()
             .map_err(|_| "Page is outside the document")?;
-        let reader = open_reader(&self.path)?;
+        let reader = self.reader()?;
         let renderer = PDFIUM.lock().map_err(|_| "PDF renderer lock is poisoned")?;
         let (_, pdfium) = renderer.as_ref().ok_or("PDF renderer is not initialized")?;
         let document = pdfium
@@ -158,7 +173,7 @@ impl PdfDocument {
     }
 
     pub fn outline(&self) -> Result<PdfOutline, String> {
-        let reader = open_reader(&self.path)?;
+        let reader = self.reader()?;
         let renderer = PDFIUM.lock().map_err(|_| "PDF renderer lock is poisoned")?;
         let (_, pdfium) = renderer.as_ref().ok_or("PDF renderer is not initialized")?;
         let document = pdfium
@@ -228,7 +243,7 @@ impl PdfDocument {
         let index = (page - 1)
             .try_into()
             .map_err(|_| "Page is outside the document")?;
-        let reader = open_reader(&self.path)?;
+        let reader = self.reader()?;
         let renderer = PDFIUM.lock().map_err(|_| "PDF renderer lock is poisoned")?;
         let (_, pdfium) = renderer.as_ref().ok_or("PDF renderer is not initialized")?;
         let document = pdfium
@@ -252,10 +267,12 @@ impl PdfDocument {
             .unwrap_or_default()
             .to_string_lossy()
             .into_owned();
+        let stamp = File::open(&path).ok().and_then(|file| stamp(&file).ok());
         Self {
             path,
             pages,
             title,
+            stamp,
             _temporary: None,
         }
     }
@@ -274,6 +291,13 @@ fn open_reader(path: &Path) -> Result<File, String> {
         return Err("PDF must be a regular file".into());
     }
     Ok(reader)
+}
+
+fn stamp(file: &File) -> Result<(u64, Option<SystemTime>), String> {
+    let metadata = file
+        .metadata()
+        .map_err(|e| format!("Cannot inspect PDF: {e}"))?;
+    Ok((metadata.len(), metadata.modified().ok()))
 }
 
 const FULL_RENDER_SIDE: u32 = 1920;
@@ -486,5 +510,34 @@ mod tests {
             assert_eq!(image.dimensions(), expected);
             assert!(image.pixels().all(|pixel| pixel.0 == [255; 4]));
         }
+    }
+
+    #[test]
+    fn refuses_a_plain_pdf_changed_on_disk() {
+        let Some(library) = std::env::var_os("PDFIUM_TEST_LIBRARY") else {
+            return;
+        };
+        init_pdfium(Path::new(&library)).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("deck.pdf");
+        std::fs::write(&path, include_bytes!("../tests/fixtures/two-pages.pdf")).unwrap();
+        let document = PdfDocument::open(&path).unwrap();
+        assert!(document.render_png_sized(1, 64).is_ok());
+        std::fs::write(&path, include_bytes!("../tests/fixtures/navigation.pdf")).unwrap();
+        let changed = "The PDF changed on disk. Reopen it to continue.";
+        assert_eq!(document.render_png(1).unwrap_err(), changed);
+        assert_eq!(document.outline().unwrap_err(), changed);
+        assert_eq!(document.page_label(1).unwrap_err(), changed);
+        assert_eq!(
+            crate::project::save(
+                &dir.path().join("deck.pdfpresent"),
+                &document,
+                Default::default(),
+                Default::default(),
+            )
+            .unwrap_err(),
+            changed
+        );
+        assert!(PdfDocument::open(&path).unwrap().render_png(1).is_ok());
     }
 }

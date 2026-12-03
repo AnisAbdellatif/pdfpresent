@@ -152,7 +152,10 @@ impl Displays {
     }
 
     pub(super) fn hide(&self, audience: &WebviewWindow) -> tauri::Result<()> {
-        self.audience.set(audience, false)?;
+        // macOS native fullscreen can refuse to exit; hiding must still work.
+        if let Err(error) = self.audience.set(audience, false) {
+            eprintln!("Could not leave audience fullscreen: {error}");
+        }
         audience.hide()?;
         self.awake.set(false);
         Ok(())

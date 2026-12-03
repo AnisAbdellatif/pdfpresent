@@ -27,12 +27,15 @@ def key(version):
     return tuple(map(int, core.split("."))), (1, []) if ids is None else (0, ids)
 
 
-def verify(file, sig, pubkey_b64, tmp):
+def verify(file, sig, pubkey_b64, tmp, version):
     pub = pathlib.Path(tmp, "pub")
     pub.write_bytes(base64.b64decode(pubkey_b64))
     minisig = pathlib.Path(tmp, "sig")
     minisig.write_bytes(base64.b64decode(sig))
     subprocess.run(["minisign", "-V", "-p", pub, "-x", minisig, "-m", file], check=True, capture_output=True)
+    # requireSignedVersion: the signed (trusted) comment must carry the feed version.
+    if f"version:{version}" not in base64.b64decode(sig).decode().split("trusted comment:")[-1].split("\n")[0].split("\t"):
+        sys.exit(f"{file.name}: signature is not bound to version {version} (sign with --app-version)")
 
 
 def build(dist, version, tag, repo, pubkey):
@@ -43,7 +46,7 @@ def build(dist, version, tag, repo, pubkey):
             if len(files) != 1:
                 sys.exit(f"{platform}: expected one {pattern} in {dist}, found {len(files)}")
             sig = (files[0].parent / (files[0].name + ".sig")).read_text().strip()
-            verify(files[0], sig, pubkey, tmp)
+            verify(files[0], sig, pubkey, tmp, version)
             url = f"https://github.com/{repo}/releases/download/{tag}/{files[0].name}"
             platforms[platform] = {"signature": sig, "url": url}
     return {

@@ -22,7 +22,7 @@ function keyName(event) {
   if (event.key === '+') return 'Plus';
   // Alt/Option turns letters into symbols on macOS, so name those by physical key.
   const code = /^(?:Key([A-Z])|Digit(\d))$/.exec(event.code ?? '');
-  if (code && (event.altKey || event.key.length !== 1)) return code[1] ?? code[2];
+  if (code && (event.altKey || event.key.length !== 1 || /[^\x00-\x7f]/.test(event.key))) return code[1] ?? code[2];
   if (event.key.length === 1) return event.key.toUpperCase();
   return ['Dead', 'Unidentified', 'Process'].includes(event.key) ? null : event.key;
 }
@@ -45,13 +45,14 @@ const bindable = (combo) => !Object.hasOwn(fixed, combo) && !reserved.has(combo)
 export function normalizeShortcuts(value, mac = false) {
   const defaults = defaultShortcuts(mac), out = {}, used = new Set();
   if (!value || typeof value !== 'object' || Array.isArray(value)) return defaults;
-  for (const action of Object.keys(defaults)) {
-    // Actions added after a save keep their defaults.
-    const stored = Object.hasOwn(value, action) ? value[action] : defaults[action];
-    if (typeof stored !== 'string') return defaults;
-    // Version 1 stored single lowercase letters or digits; file actions meant Ctrl/Cmd plus the letter.
+  const norm = (action, stored) => {
+    if (typeof stored !== 'string') return null;
     const key = /^[a-z0-9]$/.test(stored) ? (Object.hasOwn(FILE, action) ? `${mac ? 'Meta' : 'Ctrl'}+` : '') + stored.toUpperCase() : stored;
-    if (key && (!isCombo(key) || !bindable(key) || used.has(key))) return defaults;
+    return !key || (isCombo(key) && bindable(key) && !used.has(key)) ? key : null;
+  };
+  for (const action of Object.keys(defaults)) {
+    let key = norm(action, Object.hasOwn(value, action) ? value[action] : defaults[action]);
+    if (key === null) key = norm(action, defaults[action]) ?? '';
     if (key) used.add(key);
     out[action] = key;
   }

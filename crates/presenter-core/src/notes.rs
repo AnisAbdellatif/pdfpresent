@@ -49,8 +49,9 @@ pub(crate) fn parse_import(text: &str, current_page: u32) -> Result<Notes, Strin
         let heading = line.trim_start_matches('#');
         let level = line.len() - heading.len();
         if (1..=6).contains(&level)
-            && heading.starts_with([' ', '\t'])
-            && let Some(number) = heading.trim_start().strip_prefix("Slide ")
+            && let Some((word, number)) = heading.trim_start().split_at_checked(5)
+            && word.eq_ignore_ascii_case("slide")
+            && number.starts_with(char::is_whitespace)
         {
             let next = number
                 .split(|c: char| c == ':' || c.is_whitespace())
@@ -179,5 +180,22 @@ mod tests {
         assert!(load(&pdf, 1).is_err());
         assert!(save(&pdf, 1, &Notes::new(), &Notes::new()).is_err());
         assert_eq!(fs::read_to_string(target).unwrap(), "{}");
+    }
+
+    #[test]
+    fn headings_accept_markdown_variants() {
+        let notes = parse_import(
+            "## slide 2\nTwo\n##Slide 3\nSlides 3\nSlide 3\n#### SLIDE 4: x\nFour",
+            1,
+        )
+        .unwrap();
+        assert_eq!(
+            notes,
+            Notes::from([
+                (2, "Two".into()),
+                (3, "Slides 3\nSlide 3".into()),
+                (4, "Four".into()),
+            ])
+        );
     }
 }

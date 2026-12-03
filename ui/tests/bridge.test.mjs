@@ -84,3 +84,59 @@ test('thumbnail slots request a bounded render size; others omit it', () => {
   void createImageSlot({ removeAttribute() {} }, assert.fail)(7, 1);
   assert.deepEqual(requests.slice(before).map(r => r.args), [{ deckId: 7, page: 1, maxSide: 640 }, { deckId: 7, page: 1 }]);
 });
+
+test('a failed render hides the image and retries; navigation cancels the retry', async () => {
+  const timers = [], realSet = globalThis.setTimeout, RealImage = globalThis.Image, tick = () => new Promise(realSet.bind(null, r => r(), 0));
+  globalThis.setTimeout = (fn) => timers.push(fn);
+  const decodeWith = (ok) => { globalThis.Image = class { decode() { return ok ? Promise.resolve() : Promise.reject(new Error('bad')); } }; };
+  try {
+    const image = { hidden: false, src: 'x', removeAttribute() { delete this.src; } }, errors = [];
+    const show = createImageSlot(image, e => errors.push(e));
+    decodeWith(false);
+    let p = show(7, 2);
+    requests.at(-1).resolve([1]);
+    await p;
+    assert.equal(image.hidden, true);
+    assert.equal(image.src, undefined);
+    assert.equal(errors.length, 1);
+    assert.equal(timers.length, 1);
+    decodeWith(true);
+    timers.shift()();
+    await tick();
+    requests.at(-1).resolve([1]);
+    await tick();
+    assert.equal(image.hidden, false);
+    assert.ok(image.src);
+    decodeWith(false);
+    p = show(7, 3);
+    requests.at(-1).resolve([1]);
+    await p;
+    await show(null, null);
+    const before = requests.length;
+    timers.shift()();
+    await tick();
+    assert.equal(requests.length, before);
+  } finally { globalThis.setTimeout = realSet; globalThis.Image = RealImage; }
+});
+
+test('render retries are capped at two per key', async () => {
+  const timers = [], realSet = globalThis.setTimeout, RealImage = globalThis.Image;
+  globalThis.setTimeout = (fn) => timers.push(fn);
+  globalThis.Image = class { decode() { return Promise.reject(new Error('bad')); } };
+  const tick = () => new Promise(r => realSet(r, 0));
+  try {
+    const show = createImageSlot({ removeAttribute() {} }, () => {});
+    const start = requests.length;
+    const p = show(9, 1);
+    requests.at(-1).resolve([1]);
+    await p;
+    for (let i = 0; i < 3 && timers.length; i++) {
+      timers.shift()();
+      await tick();
+      requests.at(-1).resolve([1]);
+      await tick();
+    }
+    assert.equal(requests.length - start, 3);
+    assert.equal(timers.length, 0);
+  } finally { globalThis.setTimeout = realSet; globalThis.Image = RealImage; }
+});
