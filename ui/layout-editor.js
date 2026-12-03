@@ -39,7 +39,6 @@ export function initLayoutEditor() {
   const main = document.querySelector('main'), panel = $('layout-editor'), trigger = $('layout-toggle'), list = $('layout-rows');
   const nodes = { nav: main.querySelector(':scope > nav'), rail: $('focus-rail'), empty: $('empty-state') };
   for (const id in NAMES) nodes[id] = main.querySelector(`[data-widget="${id}"]`);
-  const baseOrder = ['empty', 'nav', 'current', 'next', 'timing', 'notes', 'rail'].map(id => nodes[id]);
   const audienceControls = $('audience-controls');
   let layout = loadLayout();
   const fallback = isDefaultLayout(layout) ? 'standard' : 'custom';
@@ -99,7 +98,7 @@ export function initLayoutEditor() {
     const { preset } = view, custom = preset === 'custom', focus = preset === 'focus';
     document.body.dataset.layout = preset;
     main.classList.toggle('custom', custom);
-    nodes.rail.hidden = !focus;
+    nodes.rail.hidden = custom;
     const button = $('audience-trigger');
     button.hidden = !focus;
     if (!focus || view.audience === 'pinned') {
@@ -120,8 +119,11 @@ export function initLayoutEditor() {
       if (view.audience === 'pinned') pinned.push(audienceSummary, audienceControls);
       place(nodes.rail, pinned);
       place(main, [nodes.empty, nodes.rail, nodes.notes, nodes.nav]);
+    } else if (custom) {
+      place(main, [nodes.empty, nodes.nav, ...layout.map(l => nodes[l.id]), nodes.rail]);
     } else {
-      place(main, custom ? [nodes.empty, nodes.nav, ...layout.map(l => nodes[l.id]), nodes.rail] : baseOrder);
+      place(nodes.rail, [nodes.next, nodes.timing]);
+      place(main, [nodes.empty, nodes.nav, nodes.current, nodes.rail, nodes.notes]);
     }
     $('layout-custom').hidden = !custom;
     $('layout-placement').hidden = !focus;

@@ -130,6 +130,36 @@ dd { margin: 0; font-size: 1.125rem; font-weight: 650; }
 .timing[data-height=tall] { height: 26rem; }
 
 #focus-rail { display: none; }
+[data-layout=standard] #status-band > section { padding: .65rem .8rem; }
+[data-layout=standard] #audience-summary { grid-template-columns: minmax(5rem, 8rem) minmax(0, 1fr); gap: .6rem; }
+[data-layout=standard] #status-band progress { margin-block: .4rem .3rem; }
+[data-layout=standard] main { grid-template-columns: minmax(0, 2.4fr) minmax(15rem, 1fr); }
+[data-layout=standard] nav { gap: .5rem; padding: .75rem; }
+[data-layout=standard] nav .control-group h2 { position: absolute; clip-path: inset(50%); }
+[data-layout=standard] .current,
+[data-layout=standard] .notes { grid-column: 1; }
+[data-layout=standard] .current {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+}
+[data-layout=standard] .current figcaption,
+[data-layout=standard] #current-cue { margin: 0; }
+[data-layout=standard] .current .frame { width: 100%; height: auto; max-height: min(38vh, 24rem); order: 1; }
+[data-layout=standard] #focus-rail {
+  display: grid;
+  grid-column: 2;
+  grid-row: span 2;
+  align-self: start;
+  gap: var(--gap);
+}
+[data-layout=standard] #focus-rail > :is(.next, .timing) { grid-column: auto; align-self: start; }
+[data-layout=standard] #focus-rail .timing dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+[data-layout=standard] #focus-rail .timing dl div { padding-block: .2rem; }
+[data-layout=standard] #focus-rail :is(dt, dd) { overflow-wrap: anywhere; }
+[data-layout=standard] #focus-rail .next .frame { max-height: 15vh; }
 [data-layout=focus] { scroll-padding-block: 6rem; }
 [data-layout=focus] .app-bar { position: sticky; top: 0; z-index: 2; }
 [data-layout=focus] #status-band, body:not([data-layout=focus]) #focus-counter { display: none; }
@@ -193,6 +223,9 @@ dialog h2 { font-size: 1.2rem; }
 .audience img { display: block; width: 100%; height: 100%; object-fit: contain; }
 @media (max-width: 76rem) {
   #nav-audience-slot { flex-basis: 100%; border-inline-start: 0; padding-inline-start: 0; border-top: 1px solid var(--line); padding-top: .65rem; }
+  [data-layout=standard] nav { padding-block: .5rem; }
+  [data-layout=standard] #nav-audience-slot { padding-top: .4rem; }
+  [data-layout=standard] .current .frame { max-height: 33vh; }
 }
 @media (max-width: 52rem) {
   #status-band { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -203,12 +236,24 @@ dialog h2 { font-size: 1.2rem; }
   .notes, .timing { grid-column: 1 / -1; }
   main.custom > [data-widget] { grid-column: 1 / -1; }
   .current .frame { height: auto; }
+  [data-layout=standard] main { grid-template-columns: minmax(0, 1fr); }
+  [data-layout=standard] #focus-rail {
+    grid-column: 1;
+    grid-row: auto;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  [data-layout=standard] .current,
+  [data-layout=standard] .notes { grid-column: 1; }
+  [data-layout=standard] .current { width: 100%; }
+  [data-layout=standard] .current .frame { width: 100%; }
 }
 @media (max-width: 39rem) {
   [data-layout=focus] main { grid-template-columns: minmax(0, 1fr); }
   [data-layout=focus] #focus-rail { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #focus-rail > :is(.current, .next) { grid-column: auto; }
   #focus-rail > :is(#audience-controls, .timing), .current, .next { grid-column: 1 / -1; }
+  [data-layout=standard] #focus-rail { grid-template-columns: minmax(0, 1fr); }
+  [data-layout=standard] #focus-rail > :is(.next, .timing) { grid-column: 1; }
   .panel-head .font-control { margin-inline-start: 0; }
   .details-dialog { inset: 7rem var(--gutter) auto; max-height: calc(100dvh - 8rem); }
 }
