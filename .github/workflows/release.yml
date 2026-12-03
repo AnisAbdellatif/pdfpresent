@@ -81,6 +81,9 @@ jobs:
           pattern: installers-*
           path: dist
           merge-multiple: true
+      - name: Flatten installers
+        # upload-artifact keeps the bundle subfolders (macos/, dmg/, deb/...); the scripts want a flat dist.
+        run: find dist -mindepth 2 -type f -exec mv -t dist {} + && find dist -mindepth 1 -type d -empty -delete
       - run: sudo apt-get update && sudo apt-get install -y minisign apt-utils createrepo-c gnupg
       - name: Build and verify feeds
         env:
@@ -127,6 +130,9 @@ jobs:
           pattern: installers-*
           path: dist
           merge-multiple: true
+      - name: Flatten installers
+        # upload-artifact keeps the bundle subfolders (macos/, dmg/, deb/...); the scripts want a flat dist.
+        run: find dist -mindepth 2 -type f -exec mv -t dist {} + && find dist -mindepth 1 -type d -empty -delete
       - uses: actions/download-artifact@v4
         with:
           name: updater-feed
