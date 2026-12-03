@@ -15,7 +15,7 @@ const WARNING_DEFAULT = 25;
 export function initTimingWarnings(onChange) {
   const warnings = {};
   for (const kind of ['talk', 'slide']) {
-    const input = $(`timing-warning-${kind}`), key = `pdf-presenter-next.timing-warning.${kind}`;
+    const input = $(`timing-warning-${kind}`), key = `pdfpresent.timing-warning.${kind}`;
     let saved;
     try { saved = Number(globalThis.localStorage.getItem(key)); } catch { /* Optional storage. */ }
     warnings[kind] = Number.isInteger(saved) && saved >= 1 && saved <= 100 ? saved : WARNING_DEFAULT;

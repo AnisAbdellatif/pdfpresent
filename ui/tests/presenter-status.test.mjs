@@ -43,7 +43,7 @@ test('shows the held public page, suppresses the preview on blackout or hidden w
 });
 
 test('timing warnings persist independently and color exact pacing boundaries', () => {
-  const nodes = new Map(), stored = new Map([['pdf-presenter-next.timing-warning.slide', '50']]);
+  const nodes = new Map(), stored = new Map([['pdfpresent.timing-warning.slide', '50']]);
   const element = id => {
     if (!nodes.has(id)) nodes.set(id, { dataset: {}, setAttribute() {}, reportValidity: () => true });
     return nodes.get(id);
