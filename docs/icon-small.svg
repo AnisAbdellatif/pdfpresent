@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="32" height="32">
+  <title>pdfpresent (32 px and below)</title>
+  <rect width="256" height="256" rx="56" fill="#23246B"/>
+  <rect x="40" y="36" width="124" height="144" rx="16" fill="#8E93F0"/>
+  <path d="M108 72h64l40 40v96a12 12 0 0 1-12 12h-92a12 12 0 0 1-12-12v-124a12 12 0 0 1 12-12z" fill="#FFFFFF" stroke="#23246B" stroke-width="16" stroke-linejoin="round"/>
+  <path d="M130 120L184 152L130 184Z" fill="#FFB547" stroke="#FFB547" stroke-width="12" stroke-linejoin="round"/>
+</svg>

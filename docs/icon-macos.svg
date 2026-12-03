@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-31 -31 318 318" width="1024" height="1024">
+  <title>pdfpresent</title>
+  <rect width="256" height="256" rx="56" fill="#23246B"/>
+  <rect x="52" y="44" width="108" height="136" rx="14" fill="#8E93F0"/>
+  <path d="M104 76h68l32 32v96a12 12 0 0 1-12 12h-88a12 12 0 0 1-12-12v-116a12 12 0 0 1 12-12z" fill="#FFFFFF"/>
+  <path d="M172 76v20a12 12 0 0 0 12 12h20z" fill="#C9CCF7"/>
+  <path d="M104 76h68l32 32v96a12 12 0 0 1-12 12h-88a12 12 0 0 1-12-12v-116a12 12 0 0 1 12-12z" fill="none" stroke="#23246B" stroke-width="10" stroke-linejoin="round"/>
+  <path d="M134 128L172 150L134 172Z" fill="#FFB547" stroke="#FFB547" stroke-width="8" stroke-linejoin="round"/>
+</svg>
