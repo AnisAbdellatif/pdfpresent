@@ -49,6 +49,23 @@ test('keeps the previous slide until its replacement decodes, but blanks immedia
   await assert.rejects(fetch(replacement.src));
 });
 
+test('rapid page changes render only the slide in flight and the latest one', async () => {
+  const image = { removeAttribute() { delete this.src; } };
+  const show = createImageSlot(image, assert.fail);
+  const start = requests.length;
+  const shown = [show(7, 1), show(7, 2), show(7, 3), show(7, 4)];
+  assert.equal(requests.length - start, 1);
+  for (let i = 0; i < 2; i++) {
+    requests.at(-1).resolve([137, 80, 78, 71]);
+    await new Promise(setImmediate);
+    decodes.at(-1).resolve();
+    await new Promise(setImmediate);
+  }
+  await Promise.all(shown);
+  assert.deepEqual(requests.slice(start).map(r => r.args.page), [1, 4]);
+  assert.equal(image.src, decodes.at(-1).src);
+});
+
 test('overlapping state refreshes coalesce without losing the latest refresh', async () => {
   let finish, version = 0;
   const rendered = [];
@@ -59,4 +76,11 @@ test('overlapping state refreshes coalesce without losing the latest refresh', a
   finish(1);
   await first;
   assert.deepEqual(rendered, [1, 2]);
+});
+
+test('thumbnail slots request a bounded render size; others omit it', () => {
+  const before = requests.length;
+  void createImageSlot({ removeAttribute() {} }, assert.fail, 640)(7, 1);
+  void createImageSlot({ removeAttribute() {} }, assert.fail)(7, 1);
+  assert.deepEqual(requests.slice(before).map(r => r.args), [{ deckId: 7, page: 1, maxSide: 640 }, { deckId: 7, page: 1 }]);
 });

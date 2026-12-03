@@ -1,17 +1,22 @@
 [package]
 name = "pdfpresent"
-version = "0.1.0"
+version = "0.1.0-beta.1"
 edition = "2024"
 
 [features]
 default = []
-desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-dialog", "dep:serde"]
+desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-dialog", "dep:tauri-plugin-updater", "dep:serde_json", "dep:serde"]
+e2e = ["desktop", "dep:tauri-plugin-wdio-webdriver"]
 
 [dependencies]
 presenter-core = { path = "../crates/presenter-core" }
 serde = { version = "1", features = ["derive"], optional = true }
 tauri = { version = "2", optional = true , features = [] }
 tauri-plugin-dialog = { version = "2", optional = true }
+tauri-plugin-updater = { version = "2", optional = true }
+serde_json = { version = "1", optional = true }
+# The published prerelease still uses the old GTK bindings; this revision supports Tauri 2.13.
+tauri-plugin-wdio-webdriver = { git = "https://github.com/webdriverio/desktop-mobile", rev = "0ee8b613b053234a6d3d5478bf45aa4aa9d4f58a", optional = true }
 
 [build-dependencies]
 tauri-build = { version = "2", optional = true , features = [] }

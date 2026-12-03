@@ -1,10 +1,12 @@
 use crate::{
-    PdfDocument,
+    PdfDocument, Project,
     notes::{self, Notes},
+    project,
 };
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
+    path::{Path, PathBuf},
     time::{Duration, Instant},
 };
 
@@ -41,6 +43,8 @@ pub enum Intent {
 pub struct PresenterState {
     pub deck_id: Option<u32>,
     pub title: Option<String>,
+    pub project_dirty: bool,
+    pub is_project: bool,
     pub page: Option<u32>,
     pub next_page: Option<u32>,
     pub audience_page: Option<u32>,
@@ -72,6 +76,9 @@ pub struct AudienceState {
 #[derive(Default)]
 pub struct Session {
     document: Option<PdfDocument>,
+    source_path: Option<PathBuf>,
+    is_project: bool,
+    project_dirty: bool,
     deck_id: u32,
     page: u32,
     previous: Option<u32>,
@@ -134,6 +141,9 @@ impl Session {
     pub fn open(&mut self, document: PdfDocument, _now: Instant) -> Result<(), String> {
         let notes = notes::load(document.path(), document.pages())?;
         let deck_id = self.deck_id.checked_add(1).ok_or("Deck ID limit reached")?;
+        self.source_path = Some(document.path().to_owned());
+        self.is_project = false;
+        self.project_dirty = false;
         self.document = Some(document);
         self.deck_id = deck_id;
         self.page = 1;
@@ -142,6 +152,46 @@ impl Session {
         self.notes = notes;
         self.slide_targets.clear();
         self.timer = Timer::default();
+        Ok(())
+    }
+
+    pub fn open_project(&mut self, project: Project, _now: Instant) -> Result<(), String> {
+        let deck_id = self.deck_id.checked_add(1).ok_or("Deck ID limit reached")?;
+        self.document = Some(project.document);
+        self.source_path = Some(project.source);
+        self.is_project = true;
+        self.project_dirty = false;
+        self.deck_id = deck_id;
+        self.page = 1;
+        self.previous = None;
+        self.frozen_page = None;
+        self.notes = project.manifest.notes;
+        self.slide_targets = project.manifest.slide_targets;
+        self.timer = Timer::default();
+        Ok(())
+    }
+
+    pub fn source_path(&self) -> Option<&Path> {
+        self.source_path.as_deref()
+    }
+
+    /// Plain-PDF exports leave notes and sidecars unchanged: hosts must retain their drafts.
+    /// Project saves commit drafts in memory, so hosts may clear those included drafts.
+    pub fn save_project(
+        &mut self,
+        deck_id: u32,
+        path: &Path,
+        drafts: BTreeMap<u32, String>,
+    ) -> Result<(), String> {
+        let document = self.document(deck_id)?;
+        let mut notes = self.notes.clone();
+        notes.extend(drafts);
+        let source = project::save(path, &document, notes.clone(), self.slide_targets.clone())?;
+        if self.is_project {
+            self.notes = notes;
+            self.source_path = Some(source);
+        }
+        self.project_dirty = false;
         Ok(())
     }
 
@@ -229,9 +279,9 @@ impl Session {
         }
         for &(page, seconds) in targets {
             if let Some(seconds) = seconds {
-                self.slide_targets.insert(page, seconds);
+                self.project_dirty |= self.slide_targets.insert(page, seconds) != Some(seconds);
             } else {
-                self.slide_targets.remove(&page);
+                self.project_dirty |= self.slide_targets.remove(&page).is_some();
             }
         }
         Ok(())
@@ -269,7 +319,12 @@ impl Session {
         let document = self.document(deck_id)?;
         let mut notes = self.notes.clone();
         notes.extend(updates);
-        notes::save(document.path(), document.pages(), &self.notes, &notes)?;
+        if self.is_project {
+            notes::validate(&notes, document.pages())?;
+            self.project_dirty |= notes != self.notes;
+        } else {
+            notes::save(document.path(), document.pages(), &self.notes, &notes)?;
+        }
         self.notes = notes;
         Ok(())
     }
@@ -296,8 +351,9 @@ impl Session {
             title: self
                 .document
                 .as_ref()
-                .and_then(|document| document.path().file_name())
-                .map(|name| name.to_string_lossy().into_owned()),
+                .map(|document| document.title().to_owned()),
+            project_dirty: self.project_dirty,
+            is_project: self.is_project,
             page: self.document.as_ref().map(|_| self.page),
             next_page: self
                 .document

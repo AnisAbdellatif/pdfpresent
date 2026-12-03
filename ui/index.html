@@ -5,16 +5,122 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>PDFPresent</title>
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="presenter-layouts.css">
 </head>
 <body class="presenter" data-layout="standard">
   <header class="app-bar">
-    <span class="app-mark" aria-hidden="true"></span>
+    <img class="app-mark" src="icon-small.svg" alt="" width="28" height="28">
     <h1 id="title">PDFPresent</h1>
     <span id="focus-counter" class="state-chip" aria-label="Current slide and total">No deck</span>
     <button id="audience-trigger" class="compact" type="button" data-mode="noslide" data-visibility="unknown" aria-haspopup="dialog" aria-expanded="false" aria-controls="audience-dialog" hidden>Audience: <span id="audience-compact">No slide</span></button>
-    <button id="timer-trigger" class="compact" type="button" data-state="stopped" aria-haspopup="dialog" aria-expanded="false" aria-controls="timer-dialog">Timing: <span id="timer-compact">Stopped</span></button>
-    <button id="layout-toggle" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="layout-editor">Layout</button>
-    <button id="open" class="primary" type="button">Open PDF <kbd id="open-shortcut">Ctrl+O</kbd></button>
+    <div class="bar-group" role="group" aria-label="Navigate">
+      <div class="segmented">
+        <button id="previous" type="button" disabled>Previous <kbd>←</kbd></button>
+        <button id="next-button" class="primary" type="button" disabled>Next <kbd>→</kbd></button>
+      </div>
+      <label class="jump-group"><span class="wide">Slide</span> <input id="jump" type="number" min="1" aria-label="Slide number" disabled></label>
+      <details class="menu">
+        <summary>Go to</summary>
+        <div class="menu-list">
+          <button id="back" type="button" data-intent="back" disabled>Back</button>
+          <button id="first" type="button" data-intent="first" disabled>First slide</button>
+          <button id="last" type="button" data-intent="last" disabled>Last slide</button>
+          <button id="overview-toggle" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="overview" disabled>Overview…</button>
+          <button id="outline-toggle" type="button" aria-expanded="false" aria-controls="outline" disabled>PDF outline…</button>
+        </div>
+      </details>
+    </div>
+    <div id="nav-audience-slot">
+      <div id="audience-controls" role="group" aria-label="Audience window">
+        <div class="segmented">
+        <button id="audience-fullscreen" type="button" data-window="fullscreen"><span id="audience-fullscreen-label">Fullscreen</span></button>
+        <button id="audience-swap" type="button" data-window="swap">Swap<span class="wide"> displays</span></button>
+        </div>
+      </div>
+    </div>
+    <details class="menu">
+      <summary>Display</summary>
+      <div class="menu-list" role="group" aria-label="Audience output">
+        <button id="audience-toggle" type="button" data-window="toggle"><span id="audience-toggle-label">Audience window</span></button>
+        <button id="live" type="button" role="menuitemradio" aria-pressed="true" disabled>Show live</button>
+        <button id="freeze" type="button" role="menuitemradio" aria-pressed="false" disabled>Freeze slide</button>
+        <button id="blank" type="button" role="menuitemradio" aria-pressed="false" disabled>Black screen</button>
+      </div>
+    </details>
+    <details class="menu" id="timer-menu">
+      <summary id="timer-trigger" class="compact" data-state="stopped"><span class="timer-live">Timing: <span id="timer-compact">Stopped</span></span><span class="timer-settings">Timer<span class="wide"> settings</span></span></summary>
+      <div class="menu-list timer-panel">
+        <div class="controls">
+
+          <label>Target <input id="duration" type="number" min="1" max="1440" value="20" aria-label="Target time in minutes"> min</label>
+
+          <button id="pause" class="primary" type="button">Start timer</button>
+
+          <button id="reset" type="button">Reset</button>
+
+        </div>
+
+        <p id="status" data-state="stopped">Timer stopped</p>
+
+        <label class="detail"><input id="timer-auto-start" type="checkbox"> Start timer on first forward slide change</label>
+
+        <fieldset id="timing-warnings">
+
+          <legend>Warn when this much time remains</legend>
+
+          <div class="controls">
+
+            <label>Talk <input id="timing-warning-talk" type="number" min="1" max="100" step="1" value="25" required aria-label="Talk warning percentage"> %</label>
+
+            <label>Slide <input id="timing-warning-slide" type="number" min="1" max="100" step="1" value="25" required aria-label="Slide warning percentage"> %</label>
+
+          </div>
+
+        </fieldset>
+
+        <form id="slide-target">
+
+          <div class="controls">
+
+            <label>Slide target (seconds) <input type="number" min="1" max="86400" step="1" aria-describedby="slide-target-hint" disabled></label>
+
+            <button type="submit" disabled>Save</button>
+
+          </div>
+
+          <p id="slide-target-hint">Blank clears the target. Use Save Project to keep targets with the deck.</p>
+
+          <p id="slide-target-readout">No slide target</p>
+
+        </form>
+
+        <div class="controls">
+          <button id="import-targets" type="button" disabled>Import slide targets…</button>
+          <span id="target-import-status" class="detail" role="status"></span>
+        </div>
+
+      </div>
+    </details>
+    <details class="menu">
+      <summary>Menu</summary>
+      <div class="menu-list">
+        <button id="open" type="button">Open… <kbd id="open-shortcut">Ctrl+O</kbd></button>
+        <button id="save-project" type="button" disabled>Save Project… <kbd id="save-shortcut">Ctrl+S</kbd></button>
+        <span id="project-status" class="detail" role="status"></span>
+        <button id="layout-toggle" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="layout-editor">Layout and shortcuts…</button>
+      </div>
+    </details>
+    <div id="outline" role="dialog" aria-labelledby="outline-title" hidden>
+      <div class="dialog-head">
+        <div><h2 id="outline-title">PDF outline</h2><p class="detail">Choose a bookmark to jump to its slide.</p></div>
+        <button id="outline-close" class="icon-btn" type="button" title="Close outline" aria-label="Close outline"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      </div>
+      <select id="outline-list" size="10" aria-labelledby="outline-title" disabled></select>
+      <div class="controls">
+        <button id="outline-jump" class="primary" type="button" disabled>Jump to bookmark</button>
+        <span id="outline-status" class="detail" role="status"></span>
+      </div>
+    </div>
   </header>
 
   <section id="error-panel" aria-labelledby="error-title" hidden>
@@ -36,14 +142,14 @@
         <h2 id="audience-title">Audience sees</h2>
         <p class="status-line"><span id="output" class="state-chip" role="status">No slide</span> <span id="audience-window-status">Window status unavailable</span></p>
         <p id="audience-headline">No slide on screen</p>
-        <p id="audience-detail" class="detail">Open a PDF to start presenting.</p>
+        <p id="audience-detail" class="detail">Open a PDF or project to start presenting.</p>
       </div>
     </section>
     <section id="position-summary" aria-labelledby="position-title">
       <h2 id="position-title">You are here</h2>
       <div class="status-line"><p id="counter" class="readout">No deck</p><span id="page-label" class="state-chip"></span></div>
       <progress id="slide-progress" aria-label="Deck progress" value="0" max="1"></progress>
-      <p id="position-detail" class="detail">Open a PDF to begin</p>
+      <p id="position-detail" class="detail">Open a PDF or project to begin</p>
     </section>
     <section id="time-summary" data-state="stopped" aria-labelledby="time-title">
       <h2 id="time-title">Time left</h2>
@@ -54,48 +160,11 @@
   </section>
 
   <main>
-    <nav aria-label="Presentation controls">
-      <div class="control-group" role="group" aria-labelledby="nav-title">
-        <h2 id="nav-title">Navigate</h2>
-        <div class="controls">
-          <button id="previous" type="button" disabled>Previous <kbd>←</kbd></button>
-          <button id="next-button" class="primary" type="button" disabled>Next <kbd>→</kbd></button>
-          <button id="back" type="button" data-intent="back" disabled>Back</button>
-          <div class="controls jump-group">
-            <label for="jump">Go to</label>
-            <input id="jump" type="number" min="1" aria-label="Slide number" disabled>
-            <button id="go" type="button" disabled>Go</button>
-          </div>
-          <button id="outline-toggle" type="button" aria-expanded="false" aria-controls="outline" disabled>Outline</button>
-          <button id="overview-toggle" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="overview" disabled>Overview</button>
-        </div>
-      </div>
-      <div id="nav-audience-slot">
-        <div id="audience-controls" class="control-group" role="group" aria-labelledby="audience-controls-title">
-          <h2 id="audience-controls-title">Audience output</h2>
-          <div class="controls">
-            <button id="audience-toggle" type="button" data-window="toggle"><span id="audience-toggle-label">Show / hide audience</span></button>
-            <button id="audience-fullscreen" type="button" data-window="fullscreen"><span id="audience-fullscreen-label">Fullscreen</span></button>
-            <button id="audience-swap" type="button" data-window="swap">Swap displays</button>
-            <button id="blank" type="button" data-intent="toggle_blank" aria-pressed="false" disabled>Black screen <span id="blank-state">Off</span></button>
-            <button id="freeze" type="button" data-intent="toggle_freeze" aria-pressed="false" disabled>Freeze slide <span id="freeze-state">Off</span></button>
-          </div>
-        </div>
-      </div>
-      <div id="outline" class="controls" hidden>
-        <label for="outline-list">PDF bookmarks</label>
-        <select id="outline-list" size="6" disabled></select>
-        <button id="outline-jump" type="button" disabled>Jump to bookmark</button>
-        <span id="outline-status" role="status"></span>
-      </div>
-    </nav>
 
     <dialog id="overview" aria-labelledby="overview-title">
       <div class="dialog-head">
         <div><h2 id="overview-title">Overview</h2><p id="overview-range" class="detail"></p></div>
         <div class="controls">
-          <button id="overview-previous" type="button">Previous thumbnails</button>
-          <button id="overview-next" type="button">Next thumbnails</button>
           <button id="overview-close" type="button" autofocus>Close</button>
         </div>
       </div>
@@ -104,57 +173,67 @@
     </dialog>
 
     <section id="empty-state" aria-labelledby="empty-title" hidden>
+      <img class="app-mark hero-mark" src="icon-small.svg" alt="" width="56" height="56">
       <h2 id="empty-title">Open a PDF to start presenting</h2>
-      <p>Choose a local PDF. The presentation works offline, and notes are stored beside the file.</p>
-      <button id="open-empty" class="primary" type="button">Open PDF</button>
+      <p>Choose a local PDF or a <code>.pdfpresent</code> project. Everything stays on this device.</p>
+      <button id="open-empty" class="primary" type="button">Open… <kbd id="open-empty-shortcut" hidden></kbd></button>
+      <ul class="empty-tips">
+        <li><strong>PDF</strong><span>Speaker notes are saved in a file beside it, never inside the PDF.</span></li>
+        <li><strong>Project</strong><span>Bundles the PDF, notes and slide targets into one file for offline use.</span></li>
+        <li><strong>Private console</strong><span>The audience window shows slides only; notes and timing stay with you.</span></li>
+      </ul>
       <p class="detail">Password-protected PDFs are not supported.</p>
     </section>
-    <div id="focus-rail"></div>
-    <figure class="current" data-widget="current">
-      <figcaption id="current-label">Current slide · Private preview</figcaption>
-      <div class="frame"><img id="current" alt="Current slide" hidden><span id="current-placeholder">No deck</span></div>
-      <p id="current-cue" class="state-chip"></p>
-    </figure>
-    <figure class="next" data-widget="next">
-      <figcaption id="next-label">Next slide · Private preview</figcaption>
-      <div class="frame"><img id="next" alt="Next slide" hidden><span id="next-placeholder">No slide</span></div>
-    </figure>
-    <section class="timing" data-widget="timing">
-      <h2>Timing</h2>
-      <dl>
-        <div><dt>Elapsed</dt><dd id="elapsed">00:00</dd><dd id="elapsed-pace" class="pace-detail"></dd></div>
-        <div><dt>Remaining</dt><dd id="remaining">20:00</dd></div>
-        <div><dt>Current slide</dt><dd id="slide-time">00:00</dd><dd id="slide-time-pace" class="pace-detail"></dd></div>
-        <div><dt>Slide time left</dt><dd id="slide-remaining">—</dd></div>
-      </dl>
-    </section>
-    <section class="notes" data-widget="notes">
-      <div class="panel-head">
-        <h2><label for="notes">Speaker notes</label></h2>
-        <span id="notes-slide" class="detail">Private</span>
-        <label class="font-control">Text size <input id="font" type="range" min="12" max="48" value="20"><span id="font-value">20 px</span></label>
-        <label class="detail"><input id="notes-auto-fit" type="checkbox"> Auto-fit notes</label>
-        <label class="detail" id="notes-max-control" hidden>Max font <input id="notes-max-font" type="number" min="12" max="96" step="1" value="48" required> px</label>
-      </div>
-      <textarea id="notes" rows="6" disabled></textarea>
-      <div class="controls">
-        <button id="save-note" class="primary" type="button" disabled>Save notes</button>
-        <button id="import-notes" type="button" disabled>Import notes…</button>
-        <span id="note-status" class="detail" role="status"></span>
-      </div>
-    </section>
+    <div id="workspace">
+      <div id="focus-rail"></div>
+      <figure class="current" data-widget="current">
+        <figcaption id="current-label">Current slide · Private preview</figcaption>
+        <div class="frame"><img id="current" alt="Current slide" hidden><span id="current-placeholder">No deck</span></div>
+        <p id="current-cue" class="state-chip"></p>
+      </figure>
+      <figure class="next" data-widget="next">
+        <figcaption id="next-label">Next slide · Private preview</figcaption>
+        <div class="frame"><img id="next" alt="Next slide" hidden><span id="next-placeholder">No slide</span></div>
+      </figure>
+      <section class="timing" data-widget="timing">
+        <h2>Timing</h2>
+        <dl>
+          <div><dt>Elapsed</dt><dd id="elapsed">00:00</dd><dd id="elapsed-pace" class="pace-detail"></dd></div>
+          <div><dt>Remaining</dt><dd id="remaining">20:00</dd></div>
+          <div><dt>Current slide</dt><dd id="slide-time">00:00</dd><dd id="slide-time-pace" class="pace-detail"></dd></div>
+          <div><dt>Slide time left</dt><dd id="slide-remaining">—</dd></div>
+        </dl>
+      </section>
+      <section class="notes" data-widget="notes">
+        <div class="panel-head">
+          <h2><label for="notes">Speaker notes</label></h2>
+          <span id="notes-slide" class="detail">Private</span>
+        </div>
+        <textarea id="notes" rows="6" disabled></textarea>
+        <div class="controls">
+          <button id="import-notes" class="icon-btn" type="button" title="Import notes…" aria-label="Import notes" disabled><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 22h14a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v4"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M2 15h10"/><path d="m9 18 3-3-3-3"/></svg></button>
+          <button id="save-note" class="primary icon-btn" type="button" title="Save notes" aria-label="Save notes" disabled><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8"/><path d="M7 3v5h8"/></svg></button>
+          <details class="menu" id="notes-text-menu">
+            <summary>Text</summary>
+            <div class="menu-list">
+                <label class="setting"><span><strong>Auto-fit text</strong><span class="detail">Shrinks notes so they always fit without scrolling.</span></span><input id="notes-auto-fit" class="switch" type="checkbox" checked></label>
+                <label class="setting" id="notes-max-control" hidden><span><strong>Largest size</strong><span class="detail">Short notes grow up to this size.</span></span><span class="unit"><input id="notes-max-font" type="number" min="12" max="96" step="1" value="48" required> px</span></label>
+                <label class="setting"><span><strong>Text size</strong><span class="detail">Fixed size while Auto-fit is off.</span></span><span class="unit"><input id="font" type="range" min="12" max="48" value="20"><span id="font-value">20 px</span></span></label>
+            </div>
+          </details>
+          <span id="note-status" class="detail" role="status"></span>
+        </div>
+      </section>
+    </div>
   </main>
 
   <dialog id="layout-editor" aria-labelledby="layout-title">
     <div class="dialog-head">
-      <div><h2 id="layout-title">Customize layout</h2><p class="detail">Changes apply immediately and are saved on this device for every deck.</p></div>
-      <div class="controls">
-        <button id="layout-reset" type="button">Reset layout</button>
-        <button id="layout-close" class="primary" type="button" autofocus>Done</button>
-      </div>
+      <div><h2 id="layout-title">Layout and shortcuts</h2><p class="detail">Changes apply immediately and are saved on this device for every deck.</p></div>
+      <button id="layout-close" class="primary" type="button" autofocus>Done</button>
     </div>
     <div id="layout-presets" class="layout-section" role="group" aria-labelledby="presets-title">
-      <h3 id="presets-title">Layout preset</h3>
+      <div class="section-head"><h3 id="presets-title">Layout</h3><button id="layout-reset" class="link" type="button">Reset layout</button></div>
       <div class="preset-options">
         <button type="button" data-preset="standard" aria-pressed="true"><strong>Standard</strong><span>Large slide preview, notes, and status band.</span></button>
         <button type="button" data-preset="focus" aria-pressed="false"><strong>Notes focus</strong><span>More room for notes, with slide previews in a side rail.</span></button>
@@ -172,67 +251,40 @@
     </div>
     <div id="layout-custom" class="layout-section" hidden>
       <h3>Widgets</h3>
-      <p id="layout-hint" hidden>All widgets hidden. Open PDF, navigation, overview and audience controls remain available.</p>
+      <p id="layout-hint" hidden>All widgets hidden. Open, navigation, overview and audience controls remain available.</p>
       <div id="layout-rows"></div>
     </div>
     <div class="layout-section">
-      <label class="font-control">Notes text size <input id="layout-font" type="range" min="12" max="48" value="20"><span id="layout-font-value">20 px</span></label>
       <span id="layout-live" role="status" aria-live="polite"></span>
     </div>
-    <details id="shortcut-settings" class="layout-section">
-      <summary>Keyboard shortcuts</summary>
-      <p>Fixed keys (not editable): Arrow Left / Page Up for Previous, Arrow Right / Page Down / Space for Next, Home for First, End for Last, and Ctrl/Cmd+O to open a PDF.</p>
+    <div id="update-settings" class="layout-section" role="group" aria-labelledby="update-title">
+      <h3 id="update-title">Updates</h3>
       <div class="controls">
-        <label for="shortcut-previous">Previous</label><select id="shortcut-previous" data-action="previous"></select>
-        <label for="shortcut-next">Next</label><select id="shortcut-next" data-action="next"></select>
-        <label for="shortcut-first">First</label><select id="shortcut-first" data-action="first"></select>
-        <label for="shortcut-last">Last</label><select id="shortcut-last" data-action="last"></select>
-        <label for="shortcut-blank">Black screen</label><select id="shortcut-blank" data-action="toggle_blank"></select>
-        <label for="shortcut-freeze">Freeze slide</label><select id="shortcut-freeze" data-action="toggle_freeze"></select>
-        <button id="shortcut-reset" type="button">Reset shortcuts</button>
-        <span role="status"></span>
+        <button type="button" data-channel="stable" aria-pressed="false">Stable</button>
+        <button type="button" data-channel="beta" aria-pressed="false">Beta</button>
+        <button id="update-check" type="button">Check for updates</button>
+        <span id="update-status" role="status" aria-live="polite"></span>
       </div>
-    </details>
+    </div>
+    <div id="shortcut-settings" class="layout-section" role="group" aria-labelledby="shortcuts-title">
+      <div class="section-head"><h3 id="shortcuts-title">Keyboard shortcuts</h3><button id="shortcut-reset" class="link" type="button">Reset shortcuts</button></div>
+      <p id="shortcut-hint" class="detail">Built-in keys (left) always work. Use <strong>Edit</strong> to add your own key or combination, such as a clicker button.</p>
+      <div class="shortcut-grid"></div>
+      <span class="detail" role="status"></span>
+    </div>
   </dialog>
 
   <dialog id="discard-dialog" aria-labelledby="discard-title" aria-describedby="discard-detail">
-    <h2 id="discard-title">Discard unsaved notes?</h2>
-    <p id="discard-detail">Opening another PDF will discard unsaved drafts. Saved notes are not affected.</p>
+    <h2 id="discard-title">Discard pending changes?</h2>
+    <p id="discard-detail">Opening another PDF or project will discard pending changes.</p>
     <form method="dialog" class="controls">
-      <button class="destructive" type="submit" value="discard">Discard drafts and open</button>
+      <button id="discard-confirm" class="destructive" type="submit" value="discard">Discard changes and open</button>
       <button type="submit" value="cancel" autofocus>Cancel</button>
     </form>
   </dialog>
   <dialog id="audience-dialog" class="details-dialog" aria-labelledby="audience-dialog-title">
     <div class="dialog-head"><h2 id="audience-dialog-title">Audience output</h2><button id="audience-close" type="button" autofocus>Close</button></div>
     <div id="audience-dialog-slot"></div>
-  </dialog>
-  <dialog id="timer-dialog" class="details-dialog" aria-labelledby="timer-dialog-title">
-    <div class="dialog-head"><h2 id="timer-dialog-title">Timing</h2><button id="timer-close" type="button" autofocus>Close</button></div>
-    <div class="controls">
-      <label>Target <input id="duration" type="number" min="1" max="1440" value="20" aria-label="Target time in minutes"> min</label>
-      <button id="pause" class="primary" type="button">Start timer</button>
-      <button id="reset" type="button">Reset</button>
-    </div>
-    <p id="status" data-state="stopped">Timer stopped</p>
-    <label class="detail"><input id="timer-auto-start" type="checkbox"> Start timer on first forward slide change</label>
-    <fieldset id="timing-warnings">
-      <legend>Warn when this much time remains</legend>
-      <div class="controls">
-        <label>Talk <input id="timing-warning-talk" type="number" min="1" max="100" step="1" value="25" required aria-label="Talk warning percentage"> %</label>
-        <label>Slide <input id="timing-warning-slide" type="number" min="1" max="100" step="1" value="25" required aria-label="Slide warning percentage"> %</label>
-      </div>
-    </fieldset>
-    <form id="slide-target">
-      <div class="controls">
-        <label>Slide target (seconds) <input type="number" min="1" max="86400" step="1" aria-describedby="slide-target-hint" disabled></label>
-        <button type="submit" disabled>Save</button>
-      </div>
-      <p id="slide-target-hint">Blank clears the target. Targets reset when you open a PDF.</p>
-      <p id="slide-target-readout">No slide target</p>
-    </form>
-    <button id="import-targets" type="button" disabled>Import slide targets…</button>
-    <span id="target-import-status" class="detail" role="status"></span>
   </dialog>
   <script type="module" src="presenter.js"></script>
 </body>

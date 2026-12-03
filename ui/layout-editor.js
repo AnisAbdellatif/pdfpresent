@@ -1,11 +1,12 @@
 import { defaultLayout, normalizeLayout, loadLayout, saveLayout, isDefaultLayout } from './layout.js';
+import { PRESET_PLACEMENT } from './layout-presets.js';
 
 const NAMES = { current: 'Current slide', next: 'Next slide', notes: 'Speaker notes', timing: 'Timing' };
 const WIDTHS = [[1, '1/4'], [2, '1/2'], [3, '3/4'], [4, 'Full']];
 const HEIGHTS = [['auto', 'Auto'], ['short', 'Short'], ['tall', 'Tall']];
 const VIEW_KEY = 'pdfpresent.presenter-view.v1';
 const presets = ['standard', 'focus', 'custom'];
-const popupKeys = ['audience', 'timer'];
+const popupKeys = ['audience'];
 
 export function viewPreference(value, fallback = 'standard') {
   return {
@@ -19,7 +20,8 @@ export function dialogControls(dialog, trigger, close) {
     if (!dialog.open) return;
     dialog.close();
     trigger.setAttribute('aria-expanded', false);
-    trigger.focus();
+    // A trigger inside a closed menu is hidden; return focus to the menu button instead.
+    (trigger.closest('details:not([open])')?.querySelector('summary') ?? trigger).focus();
   }
   dialog.addEventListener('cancel', (event) => { event.preventDefault(); dismiss(); });
   close.onclick = dismiss;
@@ -36,10 +38,12 @@ const options = (list) => list.map(([v, t]) => `<option value="${v}">${t}</optio
 
 export function initLayoutEditor() {
   const $ = (id) => document.getElementById(id);
-  const main = document.querySelector('main'), panel = $('layout-editor'), trigger = $('layout-toggle'), list = $('layout-rows');
-  const nodes = { nav: main.querySelector(':scope > nav'), rail: $('focus-rail'), empty: $('empty-state') };
-  for (const id in NAMES) nodes[id] = main.querySelector(`[data-widget="${id}"]`);
-  const baseOrder = ['empty', 'nav', 'current', 'next', 'timing', 'notes', 'rail'].map(id => nodes[id]);
+  const workspace = $('workspace'), panel = $('layout-editor'), trigger = $('layout-toggle'), list = $('layout-rows');
+  const nodes = {
+    rail: $('focus-rail'), audience: $('audience-summary'),
+    position: $('position-summary'), time: $('time-summary'),
+  };
+  for (const id in NAMES) nodes[id] = workspace.querySelector(`[data-widget="${id}"]`);
   const audienceControls = $('audience-controls');
   let layout = loadLayout();
   const fallback = isDefaultLayout(layout) ? 'standard' : 'custom';
@@ -57,7 +61,6 @@ export function initLayoutEditor() {
       } else if (dialog.open) {
         popup.dismiss();
       } else {
-        popups[key === 'audience' ? 'timer' : 'audience'].dismiss();
         popup.open();
         $(`${key}-close`).focus();
       }
@@ -98,11 +101,10 @@ export function initLayoutEditor() {
   function render() {
     const { preset } = view, custom = preset === 'custom', focus = preset === 'focus';
     document.body.dataset.layout = preset;
-    main.classList.toggle('custom', custom);
     nodes.rail.hidden = !focus;
     const button = $('audience-trigger');
     button.hidden = !focus;
-    if (!focus || view.audience === 'pinned') {
+    if (true) { // The top bar has no audience pop-up trigger; Notes focus always pins the audience summary.
       popups.audience.dismiss();
       button.removeAttribute('aria-expanded');
       button.removeAttribute('aria-haspopup');
@@ -110,27 +112,26 @@ export function initLayoutEditor() {
       button.setAttribute('aria-haspopup', 'dialog');
       button.setAttribute('aria-expanded', $('audience-dialog').open);
     }
-    const audienceSummary = $('audience-summary');
-    const audienceParent = !focus ? $('nav-audience-slot') : view.audience === 'pinned' ? nodes.rail : $('audience-dialog-slot');
-    const summaryParent = focus ? audienceParent : $('status-band');
-    if (audienceSummary.parentElement !== summaryParent) summaryParent.prepend(audienceSummary);
-    if (audienceControls.parentElement !== audienceParent) audienceParent.append(audienceControls);
-    if (focus) {
-      const pinned = [nodes.current, nodes.next, nodes.timing];
-      if (view.audience === 'pinned') pinned.push(audienceSummary, audienceControls);
-      place(nodes.rail, pinned);
-      place(main, [nodes.empty, nodes.rail, nodes.notes, nodes.nav]);
-    } else {
-      place(main, custom ? [nodes.empty, nodes.nav, ...layout.map(l => nodes[l.id]), nodes.rail] : baseOrder);
+    // Black/freeze stay in the shared top bar in every layout.
+    if (audienceControls.parentElement !== $('nav-audience-slot')) $('nav-audience-slot').append(audienceControls);
+    const placement = custom ? {
+      'status-band': ['audience', 'position', 'time'],
+      workspace: [...layout.map(l => l.id), 'rail'],
+      'focus-rail': [],
+    } : PRESET_PLACEMENT[preset];
+    for (const id of ['focus-rail', 'workspace', 'status-band']) {
+      place($(id), placement[id].map(key => nodes[key]));
     }
     $('layout-custom').hidden = !custom;
-    $('layout-placement').hidden = !focus;
+    $('layout-placement').hidden = true;
     for (const button of panel.querySelectorAll('[data-preset]')) button.setAttribute('aria-pressed', preset === button.dataset.preset);
     for (const button of panel.querySelectorAll('[data-placement]')) button.setAttribute('aria-pressed', view[button.dataset.placement] === button.dataset.value);
     place(list, layout.map((l) => rows.get(l.id)));
     layout.forEach((l, i) => {
       const n = nodes[l.id], row = rows.get(l.id), [up, down] = row.querySelectorAll('[data-move]');
-      n.hidden = custom && !l.visible; n.style.setProperty('--span', l.width); n.dataset.height = custom ? l.height : 'auto';
+      n.hidden = custom && !l.visible;
+      n.style.setProperty('--span', l.width);
+      n.dataset.height = custom ? l.height : 'auto';
       row.querySelector('[data-k=visible]').checked = l.visible;
       row.querySelector('[data-k=width]').value = l.width;
       row.querySelector('[data-k=height]').value = l.height;

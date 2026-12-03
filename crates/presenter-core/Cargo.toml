@@ -1,6 +1,6 @@
 [package]
 name = "presenter-core"
-version = "0.1.0"
+version = "0.1.0-beta.1"
 edition = "2024"
 
 [dependencies]
@@ -9,3 +9,5 @@ pdfium-render = { version = "=0.9.6", default-features = false, features = ["thr
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tempfile = "3"
+# Rust std has no ZIP reader/writer; Stored entries need no compression features.
+zip = { version = "8.6", default-features = false }
