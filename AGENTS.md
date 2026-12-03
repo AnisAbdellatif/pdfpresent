@@ -20,6 +20,6 @@ For automation, use a fresh debug instance instead of hot reload. Stage PDFium a
 PDFPRESENT_E2E=1 cargo run --locked --features e2e -- crates/presenter-core/tests/fixtures/two-pages.pdf
 ```
 
-Once the window opens, run `node scripts/e2e-smoke.mjs` in another terminal. It verifies slide changes in both windows and saves `e2e-failure.png` when it can capture a failure. Restart the test instance before rerunning.
+Once the window opens, run `node scripts/e2e-smoke.mjs` in another terminal. It verifies slide changes in both windows and saves `e2e-failure.png` when it can capture a failure. Restart the test instance before rerunning. For the full suite (and screenshots in `e2e-screenshots/`) run `node scripts/e2e/run.mjs` instead; it starts and stops its own instance on a temp copy of the deck.
 
 For exploratory tests, send WebDriver commands to `http://127.0.0.1:4445` (window handles: `presenter`, `audience`). Drive the visible UI and assert rendered state. Use test decks only, never forward the unauthenticated listener, and stop only the test process you started. In a VM, run both commands in the guest’s graphical session. See [Local desktop E2E](README.md#local-desktop-e2e) for PowerShell and port overrides.
