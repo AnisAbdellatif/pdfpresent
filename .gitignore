@@ -7,3 +7,5 @@
 
 /target/
 /src-tauri/gen/
+/src-tauri/pdfium/
+/src-tauri/.pdfium-*/

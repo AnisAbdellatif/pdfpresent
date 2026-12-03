@@ -21,5 +21,26 @@
       "csp": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'"
     }
   },
-  "bundle": { "active": false, "icon": ["icons/icon.png"] }
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "category": "Productivity",
+    "shortDescription": "Present local PDFs with a private speaker console",
+    "icon": ["icons/icon.png", "icons/128x128.png", "icons/256x256.png", "icons/512x512.png", "icons/icon.ico", "icons/icon.icns"],
+    "resources": { "pdfium/": "pdfium/" },
+    "fileAssociations": [
+      {
+        "ext": ["pdf"],
+        "name": "PDF document",
+        "description": "PDF presentation",
+        "mimeType": "application/pdf",
+        "contentTypes": ["com.adobe.pdf"],
+        "role": "Viewer",
+        "rank": "Alternate"
+      }
+    ],
+    "linux": {
+      "deb": { "desktopTemplate": "linux.desktop" }
+    }
+  }
 }
