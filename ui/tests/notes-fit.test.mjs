@@ -28,7 +28,7 @@ test('auto-fit uses the largest fitting size, reflows on resize, and restores ma
   limit.valueAsNumber = 24;
   limit.onchange();
   assert.equal(notes.style.fontSize, '24px');
-  assert.equal(saved.get('pdf-presenter-next.notes-auto-fit.max-font'), '24');
+  assert.equal(saved.get('pdfpresent.notes-auto-fit.max-font'), '24');
   notes.value = 'x'.repeat(37);
   notes.scrollTop = 42;
   fit();

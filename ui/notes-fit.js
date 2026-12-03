@@ -1,5 +1,5 @@
 export function initNotesFit(notes, toggle, sliders, limit) {
-  const key = 'pdf-presenter-next.notes-auto-fit';
+  const key = 'pdfpresent.notes-auto-fit';
   let maxFont = Number(limit.value);
   try {
     toggle.checked = localStorage.getItem(key) === 'true';
