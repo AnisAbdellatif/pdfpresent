@@ -95,12 +95,12 @@ test('unavailable storage and throwing localStorage getter leave edits and reset
 
 function loadedPresenter() {
   const settingsUi = settings(memory({ [SHORTCUTS_KEY]: JSON.stringify({ ...defaults, next: 'n', first: '1', last: '9', toggle_blank: 'x', toggle_freeze: 'y' }) }));
-  const elements = new Map([['shortcut-settings', settingsUi.root], ['overview', { hidden: true }]]), calls = [];
+  const elements = new Map([['shortcut-settings', settingsUi.root]]), calls = [];
   let keydown, refresh;
   vm.runInNewContext(presenterSource, {
     navigator: { platform: 'Linux' },
     document: { getElementById(id) {
-      if (!elements.has(id)) elements.set(id, { style: {}, setAttribute() {} });
+      if (!elements.has(id)) elements.set(id, { style: {}, dataset: {}, setAttribute() {}, addEventListener() {} });
       return elements.get(id);
     }, querySelectorAll: () => [] },
     window: { addEventListener(name, handler) { if (name === 'keydown') keydown = handler; } },
@@ -110,7 +110,8 @@ function loadedPresenter() {
       return refresh = async () => render({ deck_id: 1, page: 2, page_count: 9, time_status: 'normal' });
     },
     initShortcuts(root) { assert.equal(root, settingsUi.root); return settingsUi.lookup; },
-    initLayoutEditor() {}, initSlideTarget: () => () => {}, initPdfNavigation: () => () => {}, setInterval() {},
+    initLayoutEditor() {}, dialogControls: () => ({}), setText() {}, fmt() {}, renderStatus() {},
+    initSlideTarget: () => () => {}, initPdfNavigation: () => () => {}, setInterval() {},
   });
   return { calls, refresh, key(key, { focused, ...options } = {}) {
     let prevented = 0;

@@ -1,24 +1,28 @@
 import { call, subscribe, createImageSlot, createRefresh } from './bridge.js';
-import { initLayoutEditor } from './layout-editor.js';
+import { initLayoutEditor, dialogControls } from './layout-editor.js';
+import { fmt, renderStatus, setText } from './presenter-status.js';
 import { initShortcuts } from './shortcuts.js';
 import { initSlideTarget } from './slide-target.js';
 import { initPdfNavigation } from './pdf-navigation.js';
 
 const $ = (id) => document.getElementById(id);
 const current = createImageSlot($('current'), report), next = createImageSlot($('next'), report);
+const audienceImage = createImageSlot($('audience-image'), report);
 const drafts = new Map(), thumbnails = [];
-let state, noteKey, overviewStart = 1;
+let state, noteKey, overviewStart = 1, opening = false, saving = false;
 const BATCH = 12;
 
-function report(error) { $('error').textContent = error ? String(error) : ''; }
-async function command(name, args) {
-  report('');
-  try { return await call(name, args); }
-  catch (error) { report(error); throw error; }
+function report(error, title = 'Something went wrong', retry) {
+  $('error-panel').hidden = !error;
+  setText('error-title', error ? title : '');
+  setText('error', error ? String(error) : '');
+  $('error-retry').hidden = !retry;
+  $('error-retry').onclick = retry || null;
 }
-function fmt(seconds) {
-  const n = Math.abs(seconds);
-  return `${seconds < 0 ? '−' : ''}${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
+$('error-dismiss').onclick = () => report();
+function noteStatus(text) {
+  setText('note-status', text);
+  $('note-status').dataset.state = text === 'Unsaved draft' ? 'dirty' : text === 'Saved' ? 'saved' : 'empty';
 }
 
 const refresh = createRefresh(() => call('get_state'), (s) => {
@@ -29,59 +33,66 @@ const refresh = createRefresh(() => call('get_state'), (s) => {
   if (deckChanged) {
     drafts.clear();
     overviewStart = 1;
-    $('title').textContent = s.title || 'PDF Presenter';
-    for (const id of ['previous', 'next-button', 'go', 'jump', 'overview-toggle', 'notes', 'save-note']) {
-      $(id).disabled = s.page == null;
-    }
+    setText('title', s.title || 'PDF Presenter Next');
+    $('empty-state').hidden = s.page != null;
+    for (const id of ['go', 'jump', 'overview-toggle', 'notes']) $(id).disabled = s.page == null;
   }
+  $('previous').disabled = s.page == null || s.page === 1;
+  $('next-button').disabled = s.next_page == null;
+  $('back').disabled = !s.can_go_back;
+  $('save-note').disabled = s.page == null || saving;
   if (deckChanged || pageChanged) {
-    $('counter').textContent = s.page == null ? 'No deck' : `${s.page} / ${s.page_count}`;
+    const count = s.page == null ? 'No deck' : `${s.page} / ${s.page_count}`;
+    setText('counter', count);
+    setText('focus-counter', count);
     $('jump').max = s.page_count || 1;
     $('jump').value = s.page ?? '';
     noteKey = `${s.deck_id}:${s.page}`;
     $('notes').value = drafts.get(noteKey) ?? s.note;
-    $('note-status').textContent = drafts.has(noteKey) ? 'Unsaved draft' : '';
+    noteStatus(drafts.has(noteKey) ? 'Unsaved draft' : '');
+    setText('current-label', s.page == null ? 'Current slide · Private' : `Current · Slide ${s.page} · Private`);
+    setText('next-label', s.next_page == null ? 'Next · Private' : `Next · Slide ${s.next_page} · Private`);
+    setText('notes-slide', s.page == null ? 'Private' : `Slide ${s.page} · Private`);
+    $('current-placeholder').hidden = s.page != null;
+    $('next-placeholder').hidden = s.next_page != null;
+    setText('next-placeholder', s.page == null ? 'No PDF loaded' : 'End of deck');
     void current(s.deck_id, s.page);
     void next(s.deck_id, s.next_page);
-    if (!$('overview').hidden) {
+    if ($('overview').open) {
       if (deckChanged) renderOverview();
       else updateOverviewSelection();
     }
   }
   if (noteChanged && !drafts.has(noteKey)) $('notes').value = s.note;
-  setText('output', s.blank ? 'Audience output: black' : s.frozen ? 'Audience output: frozen' : s.page ? 'Audience output: live' : 'No slide');
-  setText('elapsed', fmt(s.elapsed_seconds));
-  setText('remaining', fmt(s.remaining_seconds));
-  setText('slide-time', fmt(s.slide_seconds));
+  renderStatus(s, audienceImage);
   updateSlideTarget(s);
-  setText('status', { normal: s.timer_running ? 'Timer running' : 'Timer stopped', low: 'One minute or less', over: 'Over time' }[s.time_status]);
-  $('status').className = s.time_status === 'normal' ? 'cue' : 'warning';
-  setText('pause', s.timer_running ? 'Pause timer' : 'Start timer');
-  $('blank').setAttribute('aria-pressed', s.blank);
-  $('freeze').setAttribute('aria-pressed', s.frozen);
   if (settingsChanged) {
     $('duration').value = s.target_seconds / 60;
-    $('font').value = s.notes_font_px;
+    for (const id of ['font', 'layout-font']) {
+      $(id).value = s.notes_font_px;
+      setText(`${id}-value`, `${s.notes_font_px} px`);
+    }
     $('notes').style.fontSize = `${s.notes_font_px}px`;
   }
   updatePdfNavigation(s);
 });
-function setText(id, text) { if ($(id).textContent !== text) $(id).textContent = text; }
 async function intent(type, extra = {}, deckId) {
   const args = { intent: { type, ...extra } };
   if (deckId !== undefined) args.deckId = deckId;
-  try { await command('dispatch', args); await refresh(); }
-  catch { /* Shown by command(). */ }
+  try { await call('dispatch', args); await refresh(); }
+  catch (error) { report(error); }
 }
 function updateOverviewSelection() {
   for (const button of $('thumbnails').children) {
-    button.setAttribute('aria-current', Number(button.dataset.page) === state.page ? 'page' : 'false');
+    const selected = Number(button.dataset.page) === state.page;
+    button.setAttribute('aria-current', selected ? 'page' : 'false');
+    button.querySelector('.thumbnail-current').hidden = !selected;
   }
 }
 function renderOverview() {
   for (const clear of thumbnails.splice(0)) void clear(null, null);
   $('thumbnails').replaceChildren();
-  if ($('overview').hidden || !state?.page_count) return;
+  if (!$('overview').open || !state?.page_count) return;
   const end = Math.min(overviewStart + BATCH - 1, state.page_count);
   $('overview-range').textContent = `Slides ${overviewStart}–${end} of ${state.page_count}`;
   $('overview-previous').disabled = overviewStart === 1;
@@ -90,7 +101,10 @@ function renderOverview() {
     const button = document.createElement('button'), img = document.createElement('img');
     button.type = 'button'; button.dataset.page = page;
     img.alt = ''; img.hidden = true;
-    button.append(img, `Slide ${page}`);
+    const frame = document.createElement('span'), badge = document.createElement('span');
+    frame.className = 'thumbnail-frame'; frame.append(img);
+    badge.className = 'thumbnail-current'; badge.textContent = 'Current';
+    button.append(frame, `Slide ${page}`, badge);
     button.onclick = () => intent('jump', { page });
     $('thumbnails').append(button);
     const slot = createImageSlot(img, report);
@@ -100,48 +114,79 @@ function renderOverview() {
   updateOverviewSelection();
 }
 
+function confirmDiscard() {
+  const pages = Array.from(drafts.keys(), key => Number(key.split(':')[1])).sort((a, b) => a - b);
+  setText('discard-detail', `Unsaved notes on ${pages.length === 1 ? 'slide' : 'slides'} ${pages.join(', ')} will be discarded if another PDF opens. Saved notes are not affected.`);
+  const dialog = $('discard-dialog');
+  dialog.returnValue = 'cancel';
+  return new Promise(resolve => {
+    dialog.addEventListener('close', () => resolve(dialog.returnValue === 'discard'), { once: true });
+    dialog.showModal();
+  });
+}
 $('open').onclick = async () => {
-  if (drafts.size && !window.confirm('Open another PDF and discard unsaved notes?')) return;
-  try { await command('open_pdf'); await refresh(); } catch { /* Shown by command(). */ }
+  if (opening) return;
+  opening = true;
+  try {
+    if (drafts.size && !await confirmDiscard()) return;
+    report();
+    await call('open_pdf');
+    await refresh();
+  } catch (error) { report(error, 'Could not open PDF', () => $('open').click()); }
+  finally { opening = false; }
 };
+$('open-empty').onclick = () => $('open').click();
 $('previous').onclick = () => intent('previous');
 $('next-button').onclick = () => intent('next');
 $('go').onclick = () => { if ($('jump').reportValidity() && $('jump').value) void intent('jump', { page: $('jump').valueAsNumber }); };
 $('jump').onkeydown = (e) => { if (e.key === 'Enter') $('go').click(); };
 for (const b of document.querySelectorAll('[data-intent]')) b.onclick = () => intent(b.dataset.intent);
 for (const b of document.querySelectorAll('[data-window]')) b.onclick = async () => {
-  try { await command('audience_window', { action: b.dataset.window }); }
-  catch { /* Shown by command(). */ }
+  try { await call('audience_window', { action: b.dataset.window }); await refresh(); }
+  catch (error) { report(error, 'Could not change audience window'); }
 };
 $('pause').onclick = () => intent('toggle_timer');
 $('reset').onclick = () => intent('reset_timer');
 $('duration').onchange = () => { if ($('duration').reportValidity() && $('duration').value) void intent('set_target', { seconds: $('duration').valueAsNumber * 60 }); };
-$('font').onchange = () => intent('set_notes_font', { pixels: $('font').valueAsNumber });
-$('notes').oninput = () => { drafts.set(noteKey, $('notes').value); $('note-status').textContent = 'Unsaved draft'; };
-$('save-note').onclick = async () => {
-  const { deck_id: deckId, page } = state, key = noteKey, text = $('notes').value;
-  $('save-note').disabled = true;
+for (const id of ['font', 'layout-font']) {
+  $(id).oninput = () => setText(`${id}-value`, `${$(id).value} px`);
+  $(id).onchange = () => intent('set_notes_font', { pixels: $(id).valueAsNumber });
+}
+$('notes').oninput = () => { drafts.set(noteKey, $('notes').value); noteStatus('Unsaved draft'); };
+async function saveNote(deckId, page, key, text) {
+  if (saving || state.deck_id !== deckId) return;
+  saving = $('save-note').disabled = true;
+  report();
   try {
-    await command('save_note', { deckId, page, text });
+    await call('save_note', { deckId, page, text });
     if (drafts.get(key) === text) drafts.delete(key);
-    if (noteKey === key && !drafts.has(key)) $('note-status').textContent = 'Saved';
-  } catch { /* Shown by command(). */ }
-  finally { $('save-note').disabled = state.page == null; }
-};
+    if (noteKey === key && !drafts.has(key)) noteStatus('Saved');
+    await refresh();
+  } catch (error) {
+    if (state.deck_id !== deckId) return;
+    if (!drafts.has(key)) drafts.set(key, text);
+    const conflict = String(error).includes('changed on disk');
+    report(`${error}. Your draft is still here.`, conflict ? 'Notes file changed' : 'Notes were not saved',
+      conflict ? null : () => { if (drafts.has(key)) void saveNote(deckId, page, key, drafts.get(key)); });
+    if (noteKey === key) noteStatus('Unsaved draft');
+  } finally { saving = false; $('save-note').disabled = state.page == null; }
+}
+$('save-note').onclick = () => saveNote(state.deck_id, state.page, noteKey, $('notes').value);
+const overview = dialogControls($('overview'), $('overview-toggle'), $('overview-close'));
 $('overview-toggle').onclick = () => {
-  const open = $('overview').hidden;
-  $('overview').hidden = !open;
-  $('overview-toggle').setAttribute('aria-expanded', open);
-  $('overview-toggle').textContent = open ? 'Hide overview' : 'Show overview';
-  if (open) overviewStart = Math.floor((state.page - 1) / BATCH) * BATCH + 1;
+  overviewStart = Math.floor((state.page - 1) / BATCH) * BATCH + 1;
+  overview.open(true);
   renderOverview();
 };
+$('overview').addEventListener('close', renderOverview);
 $('overview-previous').onclick = () => { overviewStart -= BATCH; renderOverview(); };
 $('overview-next').onclick = () => { overviewStart += BATCH; renderOverview(); };
 
 const shortcutAction = initShortcuts($('shortcut-settings'));
 const mac = /Mac/.test(navigator.userAgentData?.platform ?? navigator.platform);
+setText('open-shortcut', mac ? '⌘O' : 'Ctrl+O');
 window.addEventListener('keydown', (event) => {
+  if ($('discard-dialog').open || $('overview').open || $('layout-editor').open) return;
   if (!event.defaultPrevented && !event.altKey && !event.shiftKey &&
       (mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey) && event.key.toLowerCase() === 'o') {
     event.preventDefault();

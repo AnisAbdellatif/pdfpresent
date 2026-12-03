@@ -6,95 +6,145 @@
   <title>PDF Presenter</title>
   <link rel="stylesheet" href="styles.css">
 </head>
-<body class="presenter">
-  <header>
-    <h1 id="title">PDF Presenter</h1>
-    <button id="open">Open PDF</button>
-    <button data-window="toggle">Show / hide audience</button>
-    <button data-window="fullscreen">Audience fullscreen</button>
-    <button data-window="swap">Swap displays</button>
-    <button id="layout-toggle" type="button" aria-expanded="false" aria-controls="layout-editor">Layout</button>
+<body class="presenter" data-layout="standard">
+  <header class="app-bar">
+    <span class="app-mark" aria-hidden="true"></span>
+    <h1 id="title">PDF Presenter Next</h1>
+    <span id="focus-counter" class="state-chip" aria-label="Current slide and total">No deck</span>
+    <button id="audience-trigger" class="compact" type="button" data-mode="noslide" data-visibility="unknown" aria-haspopup="dialog" aria-expanded="false" aria-controls="audience-dialog" hidden>Audience: <span id="audience-compact">No slide</span></button>
+    <button id="timer-trigger" class="compact" type="button" data-state="stopped" aria-haspopup="dialog" aria-expanded="false" aria-controls="timer-dialog" hidden>Timer: <span id="timer-compact">Stopped</span></button>
+    <button id="layout-toggle" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="layout-editor">Layout</button>
+    <button id="open" class="primary" type="button">Open PDF <kbd id="open-shortcut">Ctrl+O</kbd></button>
   </header>
-  <p id="error" role="alert"></p>
-  <section id="layout-editor" aria-labelledby="layout-title" hidden>
+
+  <section id="error-panel" aria-labelledby="error-title" hidden>
+    <h2 id="error-title">Something went wrong</h2>
+    <p id="error" role="alert"></p>
     <div class="controls">
-      <h2 id="layout-title">Layout</h2>
-      <button id="layout-reset" type="button">Reset layout</button>
-      <span id="layout-live" role="status" aria-live="polite"></span>
+      <button id="error-retry" class="primary" type="button">Retry</button>
+      <button id="error-dismiss" type="button">Dismiss</button>
     </div>
-    <p id="layout-hint" hidden>All widgets hidden. Open PDF, navigation, overview and output controls remain.</p>
-    <div id="layout-rows"></div>
   </section>
-  <details id="shortcut-settings">
-    <summary>Keyboard shortcuts</summary>
-    <p>Fixed keys (not editable): Arrow Left / Page Up for Previous, Arrow Right / Page Down / Space for Next, Home for First, End for Last, and Ctrl/Cmd+O to open a PDF.</p>
-    <div class="controls">
-      <label for="shortcut-previous">Previous</label><select id="shortcut-previous" data-action="previous"></select>
-      <label for="shortcut-next">Next</label><select id="shortcut-next" data-action="next"></select>
-      <label for="shortcut-first">First</label><select id="shortcut-first" data-action="first"></select>
-      <label for="shortcut-last">Last</label><select id="shortcut-last" data-action="last"></select>
-      <label for="shortcut-blank">Black screen</label><select id="shortcut-blank" data-action="toggle_blank"></select>
-      <label for="shortcut-freeze">Freeze slide</label><select id="shortcut-freeze" data-action="toggle_freeze"></select>
-      <button id="shortcut-reset" type="button">Reset shortcuts</button>
-      <span role="status"></span>
-    </div>
-  </details>
+
+  <section id="status-band" aria-label="Presentation status">
+    <section id="audience-summary" data-mode="noslide" data-visibility="unknown" aria-labelledby="audience-title">
+      <div id="audience-preview" class="frame">
+        <img id="audience-image" alt="Slide visible to the audience" hidden>
+        <span id="audience-placeholder">No slide</span>
+      </div>
+      <div class="audience-copy">
+        <h2 id="audience-title">Audience sees</h2>
+        <p class="status-line"><span id="output" class="state-chip" role="status">No slide</span> <span id="audience-window-status">Window status unavailable</span></p>
+        <p id="audience-headline">No slide on screen</p>
+        <p id="audience-detail" class="detail">Open a PDF to start presenting.</p>
+      </div>
+    </section>
+    <section id="position-summary" aria-labelledby="position-title">
+      <h2 id="position-title">You are here</h2>
+      <div class="status-line"><p id="counter" class="readout">No deck</p><span id="page-label" class="state-chip"></span></div>
+      <progress id="slide-progress" aria-label="Deck progress" value="0" max="1"></progress>
+      <p id="position-detail" class="detail">Open a PDF to begin</p>
+    </section>
+    <section id="time-summary" data-state="stopped" aria-labelledby="time-title">
+      <h2 id="time-title">Time left</h2>
+      <div class="status-line"><span id="time-left" class="readout">20:00</span><span id="time-state" class="state-chip">Stopped</span></div>
+      <progress id="time-progress" aria-label="Elapsed portion of target time" value="0" max="1200"></progress>
+      <p id="time-detail" class="detail">Target 20 min</p>
+    </section>
+  </section>
+
   <main>
-    <figure class="current" data-widget="current"><figcaption>Current</figcaption><div><img id="current" alt="Current slide" hidden></div></figure>
-    <figure class="next" data-widget="next"><figcaption>Next</figcaption><div><img id="next" alt="Next slide" hidden></div></figure>
-    <nav aria-label="Slides">
-      <button id="previous" disabled>Previous</button>
-      <button id="next-button" disabled>Next</button>
-      <button data-intent="back">Back</button>
-      <label>Slide <input id="jump" type="number" min="1" disabled></label>
-      <span id="counter">No deck</span>
-      <span id="page-label"></span>
-      <button id="go" disabled>Go</button>
-      <button id="outline-toggle" type="button" aria-expanded="false" aria-controls="outline" disabled>Outline</button>
-      <button id="overview-toggle" aria-expanded="false" aria-controls="overview" disabled>Show overview</button>
-      <div id="outline" hidden>
+    <nav aria-label="Presentation controls">
+      <div class="control-group" role="group" aria-labelledby="nav-title">
+        <h2 id="nav-title">Navigate</h2>
+        <div class="controls">
+          <button id="previous" type="button" disabled>Previous <kbd>←</kbd></button>
+          <button id="next-button" class="primary" type="button" disabled>Next <kbd>→</kbd></button>
+          <button id="back" type="button" data-intent="back" disabled>Back</button>
+          <div class="controls jump-group">
+            <label for="jump">Go to</label>
+            <input id="jump" type="number" min="1" aria-label="Slide number" disabled>
+            <button id="go" type="button" disabled>Go</button>
+          </div>
+          <button id="outline-toggle" type="button" aria-expanded="false" aria-controls="outline" disabled>Outline</button>
+          <button id="overview-toggle" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="overview" disabled>Overview</button>
+        </div>
+      </div>
+      <div id="nav-audience-slot">
+        <div id="audience-controls" class="control-group" role="group" aria-labelledby="audience-controls-title">
+          <h2 id="audience-controls-title">Audience output</h2>
+          <div class="controls">
+            <button id="audience-toggle" type="button" data-window="toggle"><span id="audience-toggle-label">Show / hide audience</span></button>
+            <button id="audience-fullscreen" type="button" data-window="fullscreen"><span id="audience-fullscreen-label">Fullscreen</span></button>
+            <button id="audience-swap" type="button" data-window="swap">Swap displays</button>
+            <button id="blank" type="button" data-intent="toggle_blank" aria-pressed="false" disabled>Black screen <span id="blank-state">Off</span></button>
+            <button id="freeze" type="button" data-intent="toggle_freeze" aria-pressed="false" disabled>Freeze slide <span id="freeze-state">Off</span></button>
+          </div>
+        </div>
+      </div>
+      <div id="outline" class="controls" hidden>
         <label for="outline-list">PDF bookmarks</label>
         <select id="outline-list" size="6" disabled></select>
         <button id="outline-jump" type="button" disabled>Jump to bookmark</button>
         <span id="outline-status" role="status"></span>
       </div>
-      <div class="controls" role="group" aria-label="Audience output">
-        <span id="output" role="status">No slide</span>
-        <button id="blank" data-intent="toggle_blank" aria-pressed="false">Black screen</button>
-        <button id="freeze" data-intent="toggle_freeze" aria-pressed="false">Freeze slide</button>
-      </div>
     </nav>
-    <section id="overview" hidden>
-      <div class="controls">
-        <button id="overview-previous">Previous thumbnails</button>
-        <span id="overview-range"></span>
-        <button id="overview-next">Next thumbnails</button>
+
+    <dialog id="overview" aria-labelledby="overview-title">
+      <div class="dialog-head">
+        <div><h2 id="overview-title">Overview</h2><p id="overview-range" class="detail"></p></div>
+        <div class="controls">
+          <button id="overview-previous" type="button">Previous thumbnails</button>
+          <button id="overview-next" type="button">Next thumbnails</button>
+          <button id="overview-close" type="button" autofocus>Close</button>
+        </div>
       </div>
       <div id="thumbnails"></div>
+      <p class="detail">Choose a thumbnail to jump to that slide.</p>
+    </dialog>
+
+    <section id="empty-state" aria-labelledby="empty-title" hidden>
+      <h2 id="empty-title">Open a PDF to start presenting</h2>
+      <p>Choose a local PDF. The presentation works offline, and notes are stored beside the file.</p>
+      <button id="open-empty" class="primary" type="button">Open PDF</button>
+      <p class="detail">Password-protected PDFs are not supported.</p>
     </section>
+    <div id="focus-rail"></div>
+    <figure class="current" data-widget="current">
+      <figcaption id="current-label">Current slide · Private preview</figcaption>
+      <div class="frame"><img id="current" alt="Current slide" hidden><span id="current-placeholder">No deck</span></div>
+      <p id="current-cue" class="state-chip"></p>
+    </figure>
+    <figure class="next" data-widget="next">
+      <figcaption id="next-label">Next slide · Private preview</figcaption>
+      <div class="frame"><img id="next" alt="Next slide" hidden><span id="next-placeholder">No slide</span></div>
+    </figure>
     <section class="notes" data-widget="notes">
-      <h2><label for="notes">Speaker notes</label></h2>
+      <div class="panel-head">
+        <h2><label for="notes">Speaker notes</label></h2>
+        <span id="notes-slide" class="detail">Private</span>
+        <label class="font-control">Text size <input id="font" type="range" min="12" max="48" value="20"><span id="font-value">20 px</span></label>
+      </div>
       <textarea id="notes" rows="6" disabled></textarea>
       <div class="controls">
-        <label>Notes font <input id="font" type="range" min="12" max="48" value="20"></label>
-        <button id="save-note" disabled>Save notes</button>
-        <span id="note-status" role="status"></span>
+        <button id="save-note" class="primary" type="button" disabled>Save notes</button>
+        <span id="note-status" class="detail" role="status"></span>
       </div>
     </section>
     <section class="timing" data-widget="timing">
       <h2>Timing</h2>
       <dl>
         <div><dt>Elapsed</dt><dd id="elapsed">00:00</dd></div>
-        <div><dt>Remaining</dt><dd id="remaining">—</dd></div>
+        <div><dt>Remaining</dt><dd id="remaining">20:00</dd></div>
         <div><dt>Current slide</dt><dd id="slide-time">00:00</dd></div>
         <div><dt>Local time</dt><dd id="clock">—</dd></div>
       </dl>
-      <p id="status">Timer stopped</p>
       <div class="controls">
-        <label>Target minutes <input id="duration" type="number" min="1" max="1440" value="20"></label>
-        <button id="pause">Start timer</button>
-        <button id="reset">Reset timer</button>
+        <label>Target <input id="duration" type="number" min="1" max="1440" value="20" aria-label="Target time in minutes"> min</label>
+        <button id="pause" class="primary" type="button">Start timer</button>
+        <button id="reset" type="button">Reset</button>
       </div>
+      <p id="status" data-state="stopped">Timer stopped</p>
       <form id="slide-target">
         <div class="controls">
           <label>Slide target (seconds) <input type="number" min="1" max="86400" step="1" aria-describedby="slide-target-hint" disabled></label>
@@ -105,6 +155,81 @@
       </form>
     </section>
   </main>
+
+  <dialog id="layout-editor" aria-labelledby="layout-title">
+    <div class="dialog-head">
+      <div><h2 id="layout-title">Customize layout</h2><p class="detail">Changes apply immediately and are saved on this device for every deck.</p></div>
+      <div class="controls">
+        <button id="layout-reset" type="button">Reset layout</button>
+        <button id="layout-close" class="primary" type="button" autofocus>Done</button>
+      </div>
+    </div>
+    <div id="layout-presets" class="layout-section" role="group" aria-labelledby="presets-title">
+      <h3 id="presets-title">Layout preset</h3>
+      <div class="preset-options">
+        <button type="button" data-preset="standard" aria-pressed="true"><strong>Standard</strong><span>Large slide preview, notes, and status band.</span></button>
+        <button type="button" data-preset="focus" aria-pressed="false"><strong>Notes focus</strong><span>More room for notes, with slide previews in a side rail.</span></button>
+        <button type="button" data-preset="custom" aria-pressed="false"><strong>Custom</strong><span>Show, hide, reorder, and resize widgets.</span></button>
+      </div>
+    </div>
+    <div id="layout-placement" class="layout-section">
+      <div role="group" aria-labelledby="audience-placement-title">
+        <h3 id="audience-placement-title">Audience output</h3>
+        <div class="controls">
+          <button type="button" data-placement="audience" data-value="popup" aria-pressed="false">Popup</button>
+          <button type="button" data-placement="audience" data-value="pinned" aria-pressed="true">Pinned on screen</button>
+        </div>
+      </div>
+      <div role="group" aria-labelledby="timer-placement-title">
+        <h3 id="timer-placement-title">Timer</h3>
+        <div class="controls">
+          <button type="button" data-placement="timer" data-value="popup" aria-pressed="false">Popup</button>
+          <button type="button" data-placement="timer" data-value="pinned" aria-pressed="true">Pinned on screen</button>
+        </div>
+      </div>
+      <p class="detail">Audience mode and time left stay visible when controls are in popups.</p>
+    </div>
+    <div id="layout-custom" class="layout-section" hidden>
+      <h3>Widgets</h3>
+      <p id="layout-hint" hidden>All widgets hidden. Open PDF, navigation, overview and audience controls remain available.</p>
+      <div id="layout-rows"></div>
+    </div>
+    <div class="layout-section">
+      <label class="font-control">Notes text size <input id="layout-font" type="range" min="12" max="48" value="20"><span id="layout-font-value">20 px</span></label>
+      <span id="layout-live" role="status" aria-live="polite"></span>
+    </div>
+    <details id="shortcut-settings" class="layout-section">
+      <summary>Keyboard shortcuts</summary>
+      <p>Fixed keys (not editable): Arrow Left / Page Up for Previous, Arrow Right / Page Down / Space for Next, Home for First, End for Last, and Ctrl/Cmd+O to open a PDF.</p>
+      <div class="controls">
+        <label for="shortcut-previous">Previous</label><select id="shortcut-previous" data-action="previous"></select>
+        <label for="shortcut-next">Next</label><select id="shortcut-next" data-action="next"></select>
+        <label for="shortcut-first">First</label><select id="shortcut-first" data-action="first"></select>
+        <label for="shortcut-last">Last</label><select id="shortcut-last" data-action="last"></select>
+        <label for="shortcut-blank">Black screen</label><select id="shortcut-blank" data-action="toggle_blank"></select>
+        <label for="shortcut-freeze">Freeze slide</label><select id="shortcut-freeze" data-action="toggle_freeze"></select>
+        <button id="shortcut-reset" type="button">Reset shortcuts</button>
+        <span role="status"></span>
+      </div>
+    </details>
+  </dialog>
+
+  <dialog id="discard-dialog" aria-labelledby="discard-title" aria-describedby="discard-detail">
+    <h2 id="discard-title">Discard unsaved notes?</h2>
+    <p id="discard-detail">Opening another PDF will discard unsaved drafts. Saved notes are not affected.</p>
+    <form method="dialog" class="controls">
+      <button class="destructive" type="submit" value="discard">Discard drafts and open</button>
+      <button type="submit" value="cancel" autofocus>Cancel</button>
+    </form>
+  </dialog>
+  <dialog id="audience-dialog" class="details-dialog" aria-labelledby="audience-dialog-title">
+    <div class="dialog-head"><h2 id="audience-dialog-title">Audience output</h2><button id="audience-close" type="button" autofocus>Close</button></div>
+    <div id="audience-dialog-slot"></div>
+  </dialog>
+  <dialog id="timer-dialog" class="details-dialog" aria-labelledby="timer-dialog-title">
+    <div class="dialog-head"><h2 id="timer-dialog-title">Timer</h2><button id="timer-close" type="button" autofocus>Close</button></div>
+    <div id="timer-dialog-slot"></div>
+  </dialog>
   <script type="module" src="presenter.js"></script>
 </body>
 </html>

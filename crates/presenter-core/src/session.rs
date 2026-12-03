@@ -40,7 +40,9 @@ pub struct PresenterState {
     pub title: Option<String>,
     pub page: Option<u32>,
     pub next_page: Option<u32>,
+    pub audience_page: Option<u32>,
     pub page_count: u32,
+    pub can_go_back: bool,
     pub blank: bool,
     pub frozen: bool,
     pub note: String,
@@ -52,6 +54,7 @@ pub struct PresenterState {
     pub slide_target_remaining_seconds: Option<i64>,
     pub target_seconds: u32,
     pub timer_running: bool,
+    pub timer_paused: bool,
     pub time_status: String,
 }
 
@@ -255,7 +258,9 @@ impl Session {
                 .document
                 .as_ref()
                 .and_then(|document| (self.page < document.pages()).then(|| self.page + 1)),
+            audience_page: self.audience().page,
             page_count: self.document.as_ref().map_or(0, PdfDocument::pages),
+            can_go_back: self.previous.is_some(),
             blank: self.blank,
             frozen: self.frozen_page.is_some(),
             note: self.notes.get(&self.page).cloned().unwrap_or_default(),
@@ -268,6 +273,7 @@ impl Session {
                 .map(|target| i64::from(target) - (slide_seconds.min(i64::MAX as u64) as i64)),
             target_seconds: self.settings.target,
             timer_running: self.timer.since.is_some(),
+            timer_paused: !self.timer.armed && self.timer.since.is_none(),
             time_status: if remaining_seconds < 0 {
                 "over"
             } else if remaining_seconds <= 60 {
@@ -327,6 +333,8 @@ mod tests {
         assert_eq!((state.target_seconds, state.notes_font_px), (1200, 20));
         assert_eq!(state.time_status, "normal");
         assert!(!state.timer_running);
+        assert!(!state.timer_paused);
+        assert_eq!(state.audience_page, None);
         assert!(session.apply(Intent::Next, now).is_err());
         let dir = tempfile::tempdir().unwrap();
         session.open(document(dir.path(), "deck.pdf"), now).unwrap();
@@ -334,11 +342,15 @@ mod tests {
         session.apply(Intent::Previous, now).unwrap();
         session.apply(Intent::Back, now).unwrap();
         assert!(!session.presenter(now).timer_running);
+        assert!(!session.presenter(now).can_go_back);
         session.apply(Intent::ToggleFreeze, now).unwrap();
         session.apply(Intent::Next, now).unwrap();
-        assert_eq!(session.presenter(now).page, Some(2));
+        let state = session.presenter(now);
+        assert_eq!((state.page, state.audience_page), (Some(2), Some(1)));
+        assert!(state.can_go_back);
         assert_eq!(session.audience().page, Some(1));
         session.apply(Intent::ToggleBlank, now).unwrap();
+        assert_eq!(session.presenter(now).audience_page, None);
         assert_eq!(session.audience().page, None);
         session.apply(Intent::Jump { page: 3 }, now).unwrap();
         session.apply(Intent::Next, now).unwrap();
@@ -360,6 +372,21 @@ mod tests {
         let intent: Intent = serde_json::from_str(r#"{"type":"jump","page":1}"#).unwrap();
         session.apply(intent, now).unwrap();
         assert_eq!(session.presenter(now).page, Some(1));
+    }
+
+    #[test]
+    fn zero_elapsed_manual_pause_is_distinct_from_armed() {
+        let now = Instant::now();
+        let mut session = Session::default();
+        session.apply(Intent::ToggleTimer, now).unwrap();
+        assert!(!session.presenter(now).timer_paused);
+        session.apply(Intent::ToggleTimer, now).unwrap();
+        let paused = session.presenter(now);
+        assert_eq!(paused.elapsed_seconds, 0);
+        assert!(paused.timer_paused);
+        assert!(!paused.timer_running);
+        session.apply(Intent::ResetTimer, now).unwrap();
+        assert!(!session.presenter(now).timer_paused);
     }
 
     #[test]

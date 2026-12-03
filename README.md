@@ -25,7 +25,7 @@ Omit the PDF path to use **Open PDF** (`Ctrl+O` on Windows/Linux, `Cmd+O` on mac
 
 Use arrow keys, Page Up/Down, or a clicker that sends those keys. Home/End jump to the first/last page; `B` blacks out the audience, and `F` freezes it. The timer starts on the first forward move and can be paused or reset. Save notes explicitly per slide before closing. Use **Keyboard shortcuts** to remap previous, next, first, last, black and freeze; the stock clicker keys and the open shortcut always keep working. Set a **Slide target** (seconds) to see pacing for the current slide; targets last for the session only. **Outline** lists the PDF's bookmarks for jumping, and the console shows the page's PDF label when it has one. Notes go in a JSON sidecar (`slides.pdf.presenter.json`) beside the PDF, not into the PDF. If another program changes that file, reopen the PDF before editing again.
 
-Use **Layout** in the presenter console to show or hide the current slide, next slide, notes and timing panels, move them up or down, change their width and height, or reset to the default layout. The layout is stored on this device (browser local storage) and applies to every deck; if the preference cannot be written, changes still apply until the console closes.
+Use **Layout** to choose **Standard**, **Notes focus**, or **Custom**. Standard shows audience output, slide position, and time left above the controls. Notes focus gives notes most of the window and lets you pin audience and timer controls or open them from the status buttons. Custom lets you show, hide, reorder, and resize the four widgets. Layout and placement are stored on this device and apply to every deck.
 
 ## Build installers
 

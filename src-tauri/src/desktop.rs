@@ -80,18 +80,27 @@ fn authorize_render(
     }
 }
 
+fn notify(app: &tauri::AppHandle, label: &str) {
+    if let Err(error) = app.emit_to(label, "presentation-changed", ()) {
+        eprintln!("Could not notify {label}: {error}");
+    }
+}
+
 fn changed(app: &tauri::AppHandle) {
     for label in ["presenter", "audience"] {
-        if let Err(error) = app.emit_to(label, "presentation-changed", ()) {
-            eprintln!("Could not notify {label}: {error}");
-        }
+        notify(app, label);
     }
 }
 
 #[derive(Serialize)]
 #[serde(untagged)]
 enum ViewState {
-    Presenter(PresenterState),
+    Presenter {
+        #[serde(flatten)]
+        session: PresenterState,
+        #[serde(flatten)]
+        display: displays::DisplayState,
+    },
     Audience(AudienceState),
 }
 
@@ -99,10 +108,18 @@ enum ViewState {
 async fn get_state(
     window: WebviewWindow,
     host: tauri::State<'_, Shared>,
+    displays: tauri::State<'_, displays::Displays>,
 ) -> Result<ViewState, String> {
     let session = host.session.lock().map_err(|_| "Session lock failed.")?;
     match window.label() {
-        "presenter" => Ok(ViewState::Presenter(session.presenter(Instant::now()))),
+        "presenter" => {
+            let state = session.presenter(Instant::now());
+            drop(session);
+            Ok(ViewState::Presenter {
+                session: state,
+                display: displays.state(&window),
+            })
+        }
         "audience" => Ok(ViewState::Audience(session.audience())),
         _ => Err("Unknown window.".into()),
     }
@@ -327,7 +344,9 @@ fn audience_window(
     action: String,
 ) -> Result<(), String> {
     presenter_only(window.label())?;
-    displays.action(&app, &action)
+    displays.action(&app, &action)?;
+    notify(&app, "presenter");
+    Ok(())
 }
 
 pub fn run(path: Option<PathBuf>, context: tauri::Context<tauri::Wry>) -> Result<(), String> {
@@ -401,6 +420,38 @@ pub fn run(path: Option<PathBuf>, context: tauri::Context<tauri::Wry>) -> Result
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn display_status_is_flat_and_presenter_only() {
+        use tauri::ipc::{InvokeResponseBody, IpcResponse};
+
+        let session = Session::default();
+        let InvokeResponseBody::Json(presenter) = (ViewState::Presenter {
+            session: session.presenter(Instant::now()),
+            display: displays::DisplayState::default(),
+        })
+        .body()
+        .unwrap() else {
+            panic!("expected JSON");
+        };
+        for field in [
+            "audience_page",
+            "audience_visible",
+            "audience_fullscreen",
+            "audience_display",
+            "display_count",
+        ] {
+            assert!(presenter.contains(&format!("\"{field}\":null")));
+        }
+        assert!(!presenter.contains("\"display\":"));
+        assert!(!presenter.contains("\"session\":"));
+        let InvokeResponseBody::Json(audience) =
+            ViewState::Audience(session.audience()).body().unwrap()
+        else {
+            panic!("expected JSON");
+        };
+        assert_eq!(audience, r#"{"deck_id":null,"page":null,"blank":false}"#);
+    }
 
     #[test]
     fn only_presenter_can_mutate() {

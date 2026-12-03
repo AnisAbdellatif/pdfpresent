@@ -1,6 +1,15 @@
+use serde::Serialize;
 use tauri::{Manager, Monitor, PhysicalSize, WebviewWindow};
 
 use super::platform::{self, Fullscreen};
+
+#[derive(Default, Serialize)]
+pub(super) struct DisplayState {
+    audience_visible: Option<bool>,
+    audience_fullscreen: Option<bool>,
+    audience_display: Option<String>,
+    display_count: Option<usize>,
+}
 
 #[derive(Default)]
 pub(super) struct Displays {
@@ -55,6 +64,38 @@ fn move_to(window: &WebviewWindow, monitor: &Monitor) -> tauri::Result<()> {
 }
 
 impl Displays {
+    pub(super) fn state(&self, presenter: &WebviewWindow) -> DisplayState {
+        // Tauri's window getters dispatch to the native event loop as needed.
+        let monitors = presenter.available_monitors().ok();
+        let mut state = DisplayState {
+            display_count: monitors.as_ref().map(Vec::len),
+            ..DisplayState::default()
+        };
+        if let Some(audience) = presenter.app_handle().get_webview_window("audience") {
+            state.audience_visible = audience.is_visible().ok();
+            state.audience_fullscreen = self.audience.get(&audience).ok();
+            state.audience_display =
+                audience
+                    .current_monitor()
+                    .ok()
+                    .flatten()
+                    .and_then(|monitor| {
+                        monitor
+                            .name()
+                            .filter(|name| !name.is_empty())
+                            .cloned()
+                            .or_else(|| {
+                                monitors
+                                    .as_ref()?
+                                    .iter()
+                                    .position(|candidate| same_monitor(candidate, &monitor))
+                                    .map(|index| format!("Display {}", index + 1))
+                            })
+                    });
+        }
+        state
+    }
+
     pub(super) fn hide(&self, audience: &WebviewWindow) -> tauri::Result<()> {
         self.audience.set(audience, false)?;
         audience.hide()
