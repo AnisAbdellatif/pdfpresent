@@ -15,7 +15,7 @@ fn sidecar(pdf: &Path) -> PathBuf {
     PathBuf::from(name)
 }
 
-fn validate(notes: &Notes, pages: u32) -> Result<(), String> {
+pub(crate) fn validate(notes: &Notes, pages: u32) -> Result<(), String> {
     for (&page, text) in notes {
         if !(1..=pages).contains(&page) {
             return Err("Notes contain a page outside the document".into());
@@ -23,6 +23,9 @@ fn validate(notes: &Notes, pages: u32) -> Result<(), String> {
         if text.len() > MAX_NOTE {
             return Err("Note exceeds 32 KiB".into());
         }
+    }
+    if serde_json::to_vec(notes).map_err(|e| e.to_string())?.len() > MAX_FILE {
+        return Err("Notes exceed 4 MiB".into());
     }
     Ok(())
 }
