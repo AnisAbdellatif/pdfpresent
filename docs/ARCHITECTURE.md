@@ -1,9 +1,9 @@
-# PDF Presenter Next — architecture
+# PDFPresent — architecture
 
 ## Scope and dependencies
 
 - `crates/presenter-core`: local PDF inspection/rasterization via PDFium, notes files, presentation state and timing. No Tauri, window types, or platform-specific paths. Offline: no PDF bytes, notes, or timings leave the machine.
-- `src-tauri`: `pdf-presenter-next` binary, command authorization and mapping, native dialog, windows/monitors, updates, CLI. The opt-in `desktop` feature builds Tauri v2. Without it, `--check <file.pdf>` exercises the same PDF and session path without a display or WebKit. Desktop uses only local bundled assets; no shell plugin or broad file/asset access.
+- `src-tauri`: `pdfpresent` binary, command authorization and mapping, native dialog, windows/monitors, updates, CLI. The opt-in `desktop` feature builds Tauri v2. Without it, `--check <file.pdf>` exercises the same PDF and session path without a display or WebKit. Desktop uses only local bundled assets; no shell plugin or broad file/asset access.
 - `ui`: static HTML/CSS/ES modules, no frontend build chain. Reacts to state, requests images on demand, sends intents, and formats the numbers and local wall clock. The presenter stores validated widget layout preferences in versioned localStorage, independent of the deck and audience. Does not advance slides, determine timer state, read files, or store notes.
 
 ## Core contract

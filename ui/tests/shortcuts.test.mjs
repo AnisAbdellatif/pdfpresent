@@ -41,7 +41,7 @@ test('defaults are fresh; corrupt, incomplete, duplicate, or noncanonical maps f
 });
 
 test('changes persist canonical bindings; conflicts restore selection; reset only affects shortcuts', () => {
-  const layout = 'pdf-presenter-next.presenter-layout.v1';
+  const layout = 'pdfpresent.presenter-layout.v1';
   const storage = memory({ [layout]: 'unchanged' });
   const ui = settings(storage);
   assert.equal(ui.selects.next.value, '');

@@ -48,7 +48,7 @@ def download(key):
     for url in urls:
         for _ in range(2):
             try:
-                request = urllib.request.Request(url, headers={"Accept": "application/octet-stream", "User-Agent": "pdf-presenter-next-build"})
+                request = urllib.request.Request(url, headers={"Accept": "application/octet-stream", "User-Agent": "pdfpresent-build"})
                 with urllib.request.urlopen(request, timeout=90) as response:
                     data = response.read(64 * 1024 * 1024 + 1)
                 if len(data) > 64 * 1024 * 1024:

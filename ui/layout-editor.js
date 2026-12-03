@@ -3,7 +3,7 @@ import { defaultLayout, normalizeLayout, loadLayout, saveLayout, isDefaultLayout
 const NAMES = { current: 'Current slide', next: 'Next slide', notes: 'Speaker notes', timing: 'Timing' };
 const WIDTHS = [[1, '1/4'], [2, '1/2'], [3, '3/4'], [4, 'Full']];
 const HEIGHTS = [['auto', 'Auto'], ['short', 'Short'], ['tall', 'Tall']];
-const VIEW_KEY = 'pdf-presenter-next.presenter-view.v1';
+const VIEW_KEY = 'pdfpresent.presenter-view.v1';
 const presets = ['standard', 'focus', 'custom'];
 const placements = ['audience', 'timer'];
 

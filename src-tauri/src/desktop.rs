@@ -374,7 +374,7 @@ pub fn run(path: Option<PathBuf>, context: tauri::Context<tauri::Wry>) -> Result
         .setup(move |app| {
             let audience =
                 WebviewWindowBuilder::new(app, "audience", WebviewUrl::App("audience.html".into()))
-                    .title("Audience — PDF Presenter Next")
+                    .title("Audience — PDFPresent")
                     .inner_size(960.0, 540.0)
                     .visible(false)
                     .build()?;

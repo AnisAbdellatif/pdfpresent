@@ -1,4 +1,4 @@
-# pdf-presenter-next
+# pdfpresent
 
 Present a local PDF with an audience window and a private console for the current/next slide, notes, clock, and timers. No network connection or Poppler installation needed to present.
 

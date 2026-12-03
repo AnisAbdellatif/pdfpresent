@@ -33,7 +33,7 @@ const refresh = createRefresh(() => call('get_state'), (s) => {
   if (deckChanged) {
     drafts.clear();
     overviewStart = 1;
-    setText('title', s.title || 'PDF Presenter Next');
+    setText('title', s.title || 'PDFPresent');
     $('empty-state').hidden = s.page != null;
     for (const id of ['go', 'jump', 'overview-toggle', 'notes']) $(id).disabled = s.page == null;
   }
