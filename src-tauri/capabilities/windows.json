@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "local-events",
+  "description": "Local windows may subscribe to state-change hints; native commands authorize each caller.",
+  "windows": ["presenter", "audience"],
+  "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
+}

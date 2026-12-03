@@ -1,0 +1,17 @@
+[package]
+name = "pdf-presenter-next"
+version = "0.1.0"
+edition = "2024"
+
+[features]
+default = []
+desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-dialog", "dep:serde"]
+
+[dependencies]
+presenter-core = { path = "../crates/presenter-core" }
+serde = { version = "1", features = ["derive"], optional = true }
+tauri = { version = "2", optional = true }
+tauri-plugin-dialog = { version = "2", optional = true }
+
+[build-dependencies]
+tauri-build = { version = "2", optional = true }
