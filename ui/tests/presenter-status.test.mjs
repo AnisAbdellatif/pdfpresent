@@ -49,6 +49,10 @@ test('shows the held public page, suppresses the preview on blackout or hidden w
     renderStatus({ ...state, blank: true, audience_page: null }, image);
     assert.equal(element('output').textContent, 'Black');
     assert.equal(element('audience-placeholder').hidden, true);
+    renderStatus({ ...state, blank: true, frozen: true }, image);
+    assert.equal(element('audience-headline').textContent, 'Black screen · freeze on underneath');
+    assert.equal(element('current-cue').textContent, 'Audience sees black · freeze armed');
+    assert.match(element('audience-detail')?.textContent ?? '', /Choose Live/);
     renderStatus({ ...state, display_awake: 'unavailable' }, image);
     assert.match(element('audience-window-status').textContent, /Display sleep prevention unavailable/);
     renderStatus({ ...state, audience_visible: false, display_awake: 'idle', display_count: 1, elapsed_seconds: 1260, remaining_seconds: -60, time_status: 'over' }, image);
@@ -57,7 +61,7 @@ test('shows the held public page, suppresses the preview on blackout or hidden w
     assert.equal(element('audience-swap').disabled, true);
     assert.equal(element('time-left').textContent, '−01:00');
     assert.equal(element('time-progress').value, 1200);
-    assert.deepEqual(frames, [[1, 5], [1, null], [1, 5], [1, null]]);
+    assert.deepEqual(frames, [[1, 5], [1, null], [1, null], [1, 5], [1, null]]);
   } finally { if (prior === undefined) delete globalThis.document; else globalThis.document = prior; }
 });
 
