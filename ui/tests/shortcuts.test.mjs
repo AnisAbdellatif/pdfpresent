@@ -6,7 +6,7 @@ import vm from 'node:vm';
 const source = await readFile(new URL('../shortcuts.js', import.meta.url), 'utf8');
 const { SHORTCUTS_KEY, defaultShortcuts, normalizeShortcuts, initShortcuts } =
   await import(`data:text/javascript,${encodeURIComponent(source)}`);
-const presenterSource = (await readFile(new URL('../presenter.js', import.meta.url), 'utf8')).replace(/^import .*;\n/gm, '');
+const presenterSource = (await readFile(new URL('../presenter.js', import.meta.url), 'utf8')).replace(/^import .*;\r?\n/gm, '');
 const defaults = { previous: '', next: '', first: '', last: '', toggle_blank: 'b', toggle_freeze: 'f' };
 const memory = (data = {}) => ({ writes: 0, getItem: key => data[key] ?? null, setItem(key, value) { this.writes++; data[key] = value; } });
 
