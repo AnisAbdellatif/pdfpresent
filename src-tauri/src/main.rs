@@ -5,7 +5,7 @@ use presenter_core::{PdfDocument, Session, init_pdfium};
 #[cfg(feature = "desktop")]
 mod desktop;
 
-const USAGE: &str = "Usage: pdfpresent [[--] FILE.pdf]\n       pdfpresent --check FILE.pdf\n       pdfpresent --help\n\nDesktop mode requires a build with --features desktop.";
+const USAGE: &str = "Usage: pdfpresent [[--] FILE.pdf|FILE.pdfpresent]\n       pdfpresent --check FILE.pdf\n       pdfpresent --help\n\nDesktop mode requires a build with --features desktop.";
 
 #[cfg(target_os = "linux")]
 const PDFIUM_LIBRARY: &str = "libpdfium.so";
@@ -67,7 +67,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Mode, String> 
             Ok(Mode::Desktop(Some(PathBuf::from(path))))
         }
         _ => Err(format!(
-            "Unexpected arguments or missing PDF path.\n{USAGE}"
+            "Unexpected arguments or missing file path.\n{USAGE}"
         )),
     }
 }

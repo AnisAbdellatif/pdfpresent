@@ -1,7 +1,8 @@
 use std::{
+    collections::BTreeMap,
     fs::File,
     io::Read,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
@@ -9,7 +10,9 @@ use std::{
     time::Instant,
 };
 
-use presenter_core::{AudienceState, Intent, PdfDocument, PdfOutline, PresenterState, Session};
+use presenter_core::{
+    AudienceState, Intent, PdfDocument, PdfOutline, PresenterState, Project, Session,
+};
 use serde::Serialize;
 use tauri::{Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
@@ -46,7 +49,7 @@ impl Opening {
     fn begin(host: Shared) -> Result<Self, String> {
         host.opening
             .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
-            .map_err(|_| "A PDF is already being opened. Please wait.".to_string())?;
+            .map_err(|_| "A presentation is being opened or saved. Please wait.".to_string())?;
         Ok(Self(host))
     }
 }
@@ -96,6 +99,7 @@ fn changed(app: &tauri::AppHandle) {
 
 #[derive(Serialize)]
 #[serde(untagged)]
+#[allow(clippy::large_enum_variant)]
 enum ViewState {
     Presenter {
         #[serde(flatten)]
@@ -127,17 +131,28 @@ async fn get_state(
     }
 }
 
+fn is_project_path(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("pdfpresent"))
+}
+
 async fn open_path(app: tauri::AppHandle, opening: Opening, path: PathBuf) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let document = PdfDocument::open(&path)?;
-        document.render_png(1)?;
-        // Probe the renderer before taking the session lock and committing the deck.
-        opening
-            .0
-            .session
-            .lock()
-            .map_err(|_| "Session lock failed.")?
-            .open(document, Instant::now())?;
+        let session = &opening.0.session;
+        if is_project_path(&path) {
+            let project = Project::open(&path)?;
+            session
+                .lock()
+                .map_err(|_| "Session lock failed.")?
+                .open_project(project, Instant::now())?;
+        } else {
+            let document = PdfDocument::open(&path)?;
+            document.render_png(1)?;
+            session
+                .lock()
+                .map_err(|_| "Session lock failed.")?
+                .open(document, Instant::now())?;
+        }
         changed(&app);
         Ok(())
     })
@@ -159,7 +174,7 @@ async fn open_pdf(
             .dialog()
             .file()
             .set_parent(&window)
-            .add_filter("PDF document", &["pdf"])
+            .add_filter("Presentations", &["pdf", "pdfpresent"])
             .blocking_pick_file()
     })
     .await
@@ -168,6 +183,87 @@ async fn open_pdf(
         let path = selected.into_path().map_err(|error| error.to_string())?;
         open_path(app, opening, path).await?;
     }
+    Ok(())
+}
+
+#[tauri::command]
+async fn save_project(
+    window: WebviewWindow,
+    app: tauri::AppHandle,
+    host: tauri::State<'_, Shared>,
+    deck_id: u32,
+    drafts: BTreeMap<u32, String>,
+) -> Result<bool, String> {
+    presenter_only(window.label())?;
+    let saving = Opening::begin(host.inner().clone())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let source = {
+            let session = saving
+                .0
+                .session
+                .lock()
+                .map_err(|_| "Session lock failed.")?;
+            session.document(deck_id)?;
+            session.source_path().map(Path::to_path_buf)
+        };
+        let name = source
+            .as_deref()
+            .and_then(Path::file_stem)
+            .and_then(|s| s.to_str())
+            .unwrap_or("Presentation");
+        let mut picker = app
+            .dialog()
+            .file()
+            .set_parent(&window)
+            .add_filter("PDFPresent project", &["pdfpresent"])
+            .set_file_name(format!("{name}.pdfpresent"));
+        if let Some(directory) = source.as_deref().and_then(Path::parent) {
+            picker = picker.set_directory(directory);
+        }
+        let Some(selected) = picker.blocking_save_file() else {
+            return Ok(false);
+        };
+        let mut path = selected.into_path().map_err(|error| error.to_string())?;
+        if !is_project_path(&path) {
+            let mut filename = path.into_os_string();
+            filename.push(".pdfpresent");
+            path = filename.into();
+            if path.exists()
+                && !app
+                    .dialog()
+                    .message("Replace the existing project file?")
+                    .title("Save Project")
+                    .parent(&window)
+                    .kind(MessageDialogKind::Warning)
+                    .buttons(MessageDialogButtons::OkCancel)
+                    .blocking_show()
+            {
+                return Ok(false);
+            }
+        }
+        saving
+            .0
+            .session
+            .lock()
+            .map_err(|_| "Session lock failed.")?
+            .save_project(deck_id, &path, drafts)?;
+        notify(&app, "presenter");
+        Ok(true)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+fn request_presenter_exit(app: &tauri::AppHandle) {
+    if let Err(error) = app.emit_to("presenter", "presentation-close-requested", ()) {
+        eprintln!("Could not request presenter close: {error}");
+    }
+}
+
+#[tauri::command]
+fn exit_presenter(window: WebviewWindow, app: tauri::AppHandle) -> Result<(), String> {
+    presenter_only(window.label())?;
+    app.exit(0);
     Ok(())
 }
 
@@ -181,45 +277,53 @@ fn open_received(app: &tauri::AppHandle, urls: Vec<tauri::Url>) {
         let result = async {
             let opening = opening?;
             if urls.len() != 1 {
-                return Err("Open one PDF at a time.".to_string());
+                return Err("Open one presentation at a time.".to_string());
             }
-            let path = urls[0].to_file_path().map_err(|_| "Only local PDF files can be opened.".to_string())?;
+            let path = urls[0]
+                .to_file_path()
+                .map_err(|_| "Only local presentations can be opened.".to_string())?;
             let check_app = app.clone();
             let host = opening.0.clone();
-            let selected = tauri::async_runtime::spawn_blocking(move || -> Result<Option<PathBuf>, String> {
-                let path = path.canonicalize().map_err(|error| error.to_string())?;
-                let loaded = {
-                    let session = host.session.lock().map_err(|_| "Session lock failed.")?;
-                    if let Some(deck_id) = session.audience().deck_id {
-                        if session.document(deck_id)?.path() == path {
-                            return Ok(None);
+            let selected =
+                tauri::async_runtime::spawn_blocking(move || -> Result<Option<PathBuf>, String> {
+                    let path = path.canonicalize().map_err(|error| error.to_string())?;
+                    let loaded = {
+                        let session = host.session.lock().map_err(|_| "Session lock failed.")?;
+                        match session.source_path() {
+                            Some(source) if source == path => return Ok(None),
+                            source => source.is_some(),
                         }
-                        true
-                    } else { false }
-                };
-                let presenter = check_app.get_webview_window("presenter").ok_or("Presenter window is unavailable.")?;
-                if loaded && !check_app.dialog()
-                    .message("Open another PDF and discard any unsaved notes? Cancel to save your notes first.")
-                    .title("Open PDF")
-                    .parent(&presenter)
-                    .kind(MessageDialogKind::Warning)
-                    .buttons(MessageDialogButtons::OkCancel)
-                    .blocking_show()
-                {
-                    return Ok(None);
-                }
-                Ok(Some(path))
-            }).await.map_err(|error| error.to_string())??;
+                    };
+                    let presenter = check_app
+                        .get_webview_window("presenter")
+                        .ok_or("Presenter window is unavailable.")?;
+                    if loaded
+                        && !check_app
+                            .dialog()
+                            .message("Open another presentation and discard any unsaved changes?")
+                            .title("Open Presentation")
+                            .parent(&presenter)
+                            .kind(MessageDialogKind::Warning)
+                            .buttons(MessageDialogButtons::OkCancel)
+                            .blocking_show()
+                    {
+                        return Ok(None);
+                    }
+                    Ok(Some(path))
+                })
+                .await
+                .map_err(|error| error.to_string())??;
             if let Some(path) = selected {
                 open_path(app, opening, path).await?;
             }
             Ok::<(), String>(())
-        }.await;
+        }
+        .await;
         if let Err(error) = result {
             let mut dialog = error_app
                 .dialog()
                 .message(error)
-                .title("Could not open PDF")
+                .title("Could not open presentation")
                 .kind(MessageDialogKind::Error);
             if let Some(presenter) = error_app.get_webview_window("presenter") {
                 dialog = dialog.parent(&presenter);
@@ -436,14 +540,17 @@ pub fn run(path: Option<PathBuf>, context: tauri::Context<tauri::Wry>) -> Result
         .manage(displays::Displays::default())
         .on_window_event(|window, event| {
             if window.label() == "presenter"
-                && matches!(event, tauri::WindowEvent::CloseRequested { .. })
+                && let tauri::WindowEvent::CloseRequested { api, .. } = event
             {
-                window.app_handle().exit(0);
+                api.prevent_close();
+                request_presenter_exit(window.app_handle());
             }
         })
         .invoke_handler(tauri::generate_handler![
             get_state,
             open_pdf,
+            save_project,
+            exit_presenter,
             dispatch,
             save_note,
             import_slide_data,
@@ -489,11 +596,16 @@ pub fn run(path: Option<PathBuf>, context: tauri::Context<tauri::Wry>) -> Result
         })
         .build(context)
         .map_err(|error| error.to_string())?
-        .run(|_app, _event| {
-            #[cfg(target_os = "macos")]
-            if let tauri::RunEvent::Opened { urls } = _event {
-                open_received(_app, urls);
+        .run(|app, event| match event {
+            tauri::RunEvent::ExitRequested {
+                code: None, api, ..
+            } if app.get_webview_window("presenter").is_some() => {
+                api.prevent_exit();
+                request_presenter_exit(app);
             }
+            #[cfg(target_os = "macos")]
+            tauri::RunEvent::Opened { urls } => open_received(app, urls),
+            _ => {}
         });
     Ok(())
 }
@@ -532,6 +644,12 @@ mod tests {
             panic!("expected JSON");
         };
         assert_eq!(audience, r#"{"deck_id":null,"page":null,"blank":false}"#);
+    }
+
+    #[test]
+    fn recognizes_project_extension_case_insensitively() {
+        assert!(is_project_path(Path::new("Talk.PDFPresent")));
+        assert!(!is_project_path(Path::new("Talk.pdfpresent.pdf")));
     }
 
     #[test]
