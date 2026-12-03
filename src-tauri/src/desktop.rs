@@ -698,6 +698,8 @@ pub fn run(path: Option<PathBuf>, context: tauri::Context<tauri::Wry>) -> Result
         .manage(displays::Displays::default())
         .manage(OutputGate::default())
         .manage(BlackReady::default())
+        .manage(updater::PendingUpdate::default())
+        .manage(updater::Checking::default())
         .on_window_event(|window, event| {
             if window.label() == "presenter"
                 && let tauri::WindowEvent::CloseRequested { api, .. } = event
@@ -721,7 +723,8 @@ pub fn run(path: Option<PathBuf>, context: tauri::Context<tauri::Wry>) -> Result
             audience_black_ready,
             updater::get_update_channel,
             updater::set_update_channel,
-            updater::check_for_updates
+            updater::check_for_updates,
+            updater::install_update
         ])
         .setup(move |app| {
             updater::check_on_start(app.handle().clone());

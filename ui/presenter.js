@@ -137,10 +137,10 @@ function renderOverview() {
   $('thumbnails').querySelector('[aria-current=page]')?.scrollIntoView({ block: 'center' });
 }
 
-function confirmDiscard(close = false) {
+function confirmDiscard(close = false, verb = close ? 'close' : 'open') {
   const pages = Array.from(drafts.keys(), key => Number(key.split(':')[1])).sort((a, b) => a - b);
-  setText('discard-title', close ? 'Discard changes and close?' : 'Discard changes and open?');
-  setText('discard-confirm', close ? 'Discard changes and close' : 'Discard changes and open');
+  setText('discard-title', `Discard changes and ${verb}?`);
+  setText('discard-confirm', `Discard changes and ${verb}`);
   const notes = pages.length ? `Unsaved notes on ${pages.length === 1 ? 'slide' : 'slides'} ${pages.join(', ')} will be discarded. ` : '';
   const project = state?.project_dirty ? 'Unsaved project notes and slide targets will be discarded. ' : '';
   setText('discard-detail', `${close ? 'Closing the presenter' : 'Opening another PDF or project'} will lose pending changes. ${notes}${project}Save Project first to keep them.`);
@@ -319,7 +319,13 @@ window.addEventListener('keydown', (event) => {
   else void intent(action);
 });
 initLayoutEditor();
-initUpdates(call, document);
+initUpdates(call, document, {
+  subscribe,
+  confirmUnsaved: async () => {
+    if (closing || opening || saving || importing || savingProject || $('discard-dialog').open) return false;
+    return !(drafts.size || state?.project_dirty) || confirmDiscard(true, 'restart');
+  },
+});
 const updateSlideTarget = initSlideTarget($('slide-target'), (data) => intent('set_slide_target', data), fmt);
 const updatePdfNavigation = initPdfNavigation({ call, jump: (page, deckId) => intent('jump', { page }, deckId) });
 subscribe(refresh).catch(report).then(refresh);

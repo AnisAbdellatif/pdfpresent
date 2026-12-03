@@ -1,5 +1,5 @@
 // Update channel switch and manual check in the settings dialog; Rust owns the feeds and installs.
-export function initUpdates(call, root) {
+export function initUpdates(call, root, { subscribe, confirmUnsaved }) {
   const buttons = [...root.querySelectorAll('#update-settings [data-channel]')];
   const check = root.getElementById('update-check'), status = root.getElementById('update-status');
   const show = (text) => { status.textContent = text; };
@@ -17,6 +17,17 @@ export function initUpdates(call, root) {
   check.onclick = async () => {
     check.disabled = true;
     show('Checking…');
-    try { show(await call('check_for_updates')); } catch (error) { show(`Update check failed: ${error}`); } finally { check.disabled = false; }
+    try {
+      const text = await call('check_for_updates');
+      if (status.textContent === 'Checking…') show(text); // the install flow may have reported already
+    } catch (error) { show(`Update check failed: ${error}`); } finally { check.disabled = false; }
   };
+  // Rust asks before restarting so unsaved notes and project changes are never lost silently.
+  subscribe(async () => {
+    try {
+      if (!await confirmUnsaved()) return show('Update postponed: unsaved changes.');
+      show('Installing…');
+      await call('install_update');
+    } catch (error) { show(`Update failed: ${error}`); }
+  }, 'update-install-requested').catch((error) => show(String(error)));
 }

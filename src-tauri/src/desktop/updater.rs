@@ -1,13 +1,35 @@
 //! Update checks against the static per-channel feeds that the release workflow publishes.
-use std::error::Error;
+use std::{
+    error::Error,
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
+};
 
-use tauri::{AppHandle, Manager, WebviewWindow};
+use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
-use tauri_plugin_updater::UpdaterExt;
+use tauri_plugin_updater::{Update, UpdaterExt};
 
 const FEED: &str = "https://anisabdellatif.github.io/pdfpresent";
 
 type Failure = Box<dyn Error + Send + Sync>;
+
+/// The update the user agreed to install; the presenter installs it once unsaved work is handled.
+#[derive(Default)]
+pub(super) struct PendingUpdate(Mutex<Option<Update>>);
+
+/// Set while a check runs, so the startup and manual checks never prompt twice.
+#[derive(Default)]
+pub(super) struct Checking(AtomicBool);
+
+struct CheckGuard<'a>(&'a AtomicBool);
+
+impl Drop for CheckGuard<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
+}
 
 /// A build's own channel: a pre-release version means beta. The beta feed also carries every
 /// stable release, so betas move onto newer stables.
@@ -95,9 +117,39 @@ pub async fn check_for_updates(window: WebviewWindow, app: AppHandle) -> Result<
     check(&app).await.map_err(|error| error.to_string())
 }
 
+/// Installs the update the user accepted, after the presenter confirmed unsaved changes.
+#[tauri::command]
+pub async fn install_update(window: WebviewWindow, app: AppHandle) -> Result<(), String> {
+    super::presenter_only(window.label())?;
+    let update = app
+        .state::<PendingUpdate>()
+        .0
+        .lock()
+        .map_err(|_| "Update lock failed.")?
+        .take()
+        .ok_or("No update is ready to install.")?;
+    update
+        .download_and_install(|_, _| {}, || {})
+        .await
+        .map_err(|error| error.to_string())?;
+    super::release_for_exit(&app);
+    app.restart()
+}
+
 async fn check(app: &AppHandle) -> Result<String, Failure> {
+    let checking = app.state::<Checking>();
+    if checking.0.swap(true, Ordering::AcqRel) {
+        return Ok("An update check is already running.".into());
+    }
+    let _guard = CheckGuard(&checking.0);
     let url = feed_url(&channel(app)).parse()?;
-    let updater = app.updater_builder().endpoints(vec![url])?.build()?;
+    // Windows: the installer exits the process inside download_and_install.
+    let exiting = app.clone();
+    let updater = app
+        .updater_builder()
+        .endpoints(vec![url])?
+        .on_before_exit(move || super::release_for_exit(&exiting))
+        .build()?;
     let Some(update) = updater.check().await? else {
         return Ok("PDFPresent is up to date.".into());
     };
@@ -122,8 +174,13 @@ async fn check(app: &AppHandle) -> Result<String, Failure> {
     if !install {
         return Ok(format!("Update {} postponed.", update.version));
     }
-    update.download_and_install(|_, _| {}, || {}).await?;
-    app.restart()
+    let version = update.version.clone();
+    *app.state::<PendingUpdate>()
+        .0
+        .lock()
+        .map_err(|_| "Update lock failed.")? = Some(update);
+    app.emit_to("presenter", "update-install-requested", &version)?;
+    Ok(format!("PDFPresent {version} is ready to install."))
 }
 
 #[cfg(test)]

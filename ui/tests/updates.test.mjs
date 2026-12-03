@@ -12,7 +12,7 @@ test('channel buttons persist and mark the choice; check reports the result', as
   const root = { querySelectorAll: () => [stable, beta], getElementById: (id) => (id === 'update-check' ? check : status) };
   const calls = [];
   const call = async (command, args) => { calls.push([command, args]); return command === 'get_update_channel' ? 'beta' : 'PDFPresent is up to date.'; };
-  initUpdates(call, root);
+  initUpdates(call, root, { subscribe: async () => {}, confirmUnsaved: async () => true });
   await new Promise(r => setImmediate(r));
   assert.equal(beta.attrs['aria-pressed'], 'true');
   await stable.onclick();
@@ -21,4 +21,21 @@ test('channel buttons persist and mark the choice; check reports the result', as
   await check.onclick();
   assert.equal(status.textContent, 'PDFPresent is up to date.');
   assert.ok(!check.disabled);
+});
+
+test('install request waits for unsaved changes to be confirmed', async () => {
+  const status = node();
+  const root = { querySelectorAll: () => [], getElementById: (id) => (id === 'update-status' ? status : node()) };
+  const calls = [];
+  let handler, confirm = false;
+  const call = async (command) => { calls.push(command); return 'stable'; };
+  const subscribe = async (h, event) => { assert.equal(event, 'update-install-requested'); handler = h; };
+  initUpdates(call, root, { subscribe, confirmUnsaved: async () => confirm });
+  await handler();
+  assert.equal(status.textContent, 'Update postponed: unsaved changes.');
+  assert.ok(!calls.includes('install_update'));
+  confirm = true;
+  await handler();
+  assert.equal(calls.at(-1), 'install_update');
+  assert.equal(status.textContent, 'Installing…');
 });
