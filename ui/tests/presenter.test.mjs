@@ -16,6 +16,7 @@ function presenter(platform, confirm = () => true) {
     call: async name => { calls.push(name); }, subscribe: () => Promise.resolve(),
     createImageSlot: () => () => {}, createRefresh: () => async () => {}, initLayoutEditor() {}, setInterval() {}, console,
     initShortcuts: () => () => null,
+    initSlideTarget: () => () => {},
   });
   return { calls, element, key(options = {}) {
     const event = { key: 'o', target: { closest: () => true }, preventDefault() { this.prevented = true; }, ...options };

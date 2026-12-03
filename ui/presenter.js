@@ -1,6 +1,7 @@
 import { call, subscribe, createImageSlot, createRefresh } from './bridge.js';
 import { initLayoutEditor } from './layout-editor.js';
 import { initShortcuts } from './shortcuts.js';
+import { initSlideTarget } from './slide-target.js';
 
 const $ = (id) => document.getElementById(id);
 const current = createImageSlot($('current'), report), next = createImageSlot($('next'), report);
@@ -51,6 +52,7 @@ const refresh = createRefresh(() => call('get_state'), (s) => {
   setText('elapsed', fmt(s.elapsed_seconds));
   setText('remaining', fmt(s.remaining_seconds));
   setText('slide-time', fmt(s.slide_seconds));
+  updateSlideTarget(s);
   setText('status', { normal: s.timer_running ? 'Timer running' : 'Timer stopped', low: 'One minute or less', over: 'Over time' }[s.time_status]);
   $('status').className = s.time_status === 'normal' ? 'cue' : 'warning';
   setText('pause', s.timer_running ? 'Pause timer' : 'Start timer');
@@ -154,6 +156,7 @@ window.addEventListener('keydown', (event) => {
   else void intent(action);
 });
 initLayoutEditor();
+const updateSlideTarget = initSlideTarget($('slide-target'), (data) => intent('set_slide_target', data), fmt);
 function clock() { $('clock').textContent = new Date().toLocaleTimeString(); }
 clock();
 subscribe(refresh).catch(report).then(refresh);
