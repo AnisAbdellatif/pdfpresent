@@ -43,18 +43,19 @@ pub(crate) fn parse_import(text: &str, current_page: u32) -> Result<Notes, Strin
         Ok(())
     };
     for line in text.lines() {
-        if let Some(number) = line.strip_prefix("## Slide ") {
+        let heading = line.trim_start_matches('#');
+        let level = line.len() - heading.len();
+        if (1..=6).contains(&level)
+            && heading.starts_with([' ', '\t'])
+            && let Some(number) = heading.trim_start().strip_prefix("Slide ")
+        {
             let next = number
-                .trim()
-                .parse::<u32>()
-                .map_err(|_| "Use ## Slide N with a slide number")?;
+                .split(|c: char| c == ':' || c.is_whitespace())
+                .find(|part| !part.is_empty())
+                .and_then(|part| part.parse::<u32>().ok())
+                .ok_or("Use a heading like ## Slide 3: Title")?;
             if let Some(page) = page {
                 finish(page, &mut body)?;
-            } else if body.iter().any(|line: &&str| !line.trim().is_empty()) {
-                return Err(
-                    "Start with a ## Slide N heading when importing notes for multiple slides"
-                        .into(),
-                );
             } else {
                 body.clear();
             }

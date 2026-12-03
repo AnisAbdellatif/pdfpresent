@@ -369,8 +369,12 @@ mod tests {
         let id = session.presenter(now).deck_id.unwrap();
         session.import_notes(id, 2, "Current slide only").unwrap();
         session
-            .import_notes(id, 2, "## Slide 1\r\nFirst\r\n\r\n## Slide 3\r\n**Third**")
+            .import_notes(id, 2, "# Speaker notes\r\n\r\n### Slide 1: Introduction\r\nFirst\r\n\r\n### Slide 3 — Wrap-up\r\n**Third**")
             .unwrap();
+        for (page, expected) in [(1, "First"), (2, "Current slide only"), (3, "**Third**")] {
+            session.apply(Intent::Jump { page }, now).unwrap();
+            assert_eq!(session.presenter(now).note, expected);
+        }
         for invalid in [
             "## Slide 1\nReplacement\n## Slide 4\nInvalid",
             "## Slide 1\nA\n## Slide 1\nB",
