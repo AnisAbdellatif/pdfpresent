@@ -113,6 +113,12 @@ textarea { display: block; width: 100%; min-height: 7rem; resize: vertical; back
 .timing dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr)); gap: .5rem; margin: 0; }
 .timing dl div { padding: .45rem .55rem; background: var(--base); border-radius: .375rem; }
 dd { margin: 0; font-size: 1.125rem; font-weight: 650; }
+[data-pace=on-track] { color: #a7e4b7; }
+[data-pace=low] { color: var(--amber); }
+[data-pace=over] { color: var(--red); }
+.pace-detail { color: var(--muted); font-size: .75rem; font-weight: 400; }
+.pace-detail:empty { display: none; }
+#timing-warnings { margin: .65rem 0 0; border: 1px solid var(--line); }
 #status { margin-top: .5rem; font-weight: 650; }
 #slide-target { margin-top: .65rem; border-top: 1px solid var(--line); padding-top: .65rem; }
 #slide-target-hint { color: var(--muted); font-size: .8125rem; margin-block: .35rem; }

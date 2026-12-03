@@ -31,6 +31,8 @@ Use **Layout** to choose **Standard**, **Notes focus**, or **Custom**. Standard 
 
 **Import slide targets…** accepts a JSON object such as `{"1": 45, "3": 90}`. Keys are physical slide numbers starting at 1 (not PDF labels); values are whole seconds from 1 to 86400. Both imports replace entries for listed slides after confirmation and leave other slides alone. Imported targets reset when you open a PDF, just like manually set targets.
 
+In **Timing**, set separate warning percentages for the talk and each slide’s time budget. **Elapsed** and **Current slide** show green before the warning, yellow when the selected percentage remains (25% by default), and red after the target is exceeded. Slides without a target stay neutral. Warning percentages are saved on this device.
+
 ## Build installers
 
 After staging PDFium, run:

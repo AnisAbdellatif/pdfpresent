@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { renderStatus } from '../presenter-status.js';
+import { initTimingWarnings, renderStatus } from '../presenter-status.js';
 import { viewPreference } from '../layout-editor.js';
 
 const state = {
@@ -22,7 +22,9 @@ test('shows the held public page, suppresses the preview on blackout or hidden w
   try {
     renderStatus(state, image);
     assert.equal(element('audience-headline').textContent, 'Slide 5 held · you are on 7');
-    assert.equal(element('timer-compact').textContent, '00:58 · One minute or less · Paused');
+    assert.equal(element('timer-compact').textContent, '00:58 · Time running low · Paused');
+    assert.equal(element('elapsed').dataset.pace, 'low');
+    assert.equal(element('slide-time').dataset.pace, '');
     assert.equal(element('pause').textContent, 'Resume timer');
     assert.equal(element('elapsed').textContent, '19:02');
     assert.equal(element('remaining').textContent, '00:58');
@@ -38,6 +40,43 @@ test('shows the held public page, suppresses the preview on blackout or hidden w
     assert.equal(element('time-progress').value, 1200);
     assert.deepEqual(frames, [[1, 5], [1, null], [1, null]]);
   } finally { if (prior === undefined) delete globalThis.document; else globalThis.document = prior; }
+});
+
+test('timing warnings persist independently and color exact pacing boundaries', () => {
+  const nodes = new Map(), stored = new Map([['pdf-presenter-next.timing-warning.slide', '50']]);
+  const element = id => {
+    if (!nodes.has(id)) nodes.set(id, { dataset: {}, setAttribute() {}, reportValidity: () => true });
+    return nodes.get(id);
+  };
+  const prior = globalThis.document;
+  const storage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  globalThis.document = { getElementById: element };
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true, value: { getItem: key => stored.get(key), setItem: (key, value) => stored.set(key, String(value)) },
+  });
+  try {
+    let changed = 0;
+    const warnings = initTimingWarnings(() => changed++);
+    assert.deepEqual(warnings, { talk: 25, slide: 50 });
+    const talk = element('timing-warning-talk');
+    talk.valueAsNumber = 20;
+    talk.onchange();
+    assert.equal(changed, 1);
+    assert.deepEqual(initTimingWarnings(() => {}), { talk: 20, slide: 50 });
+    for (const [talkLeft, slideLeft, expected] of [[241, 11, 'on-track'], [240, 10, 'low'], [0, 0, 'low'], [-1, -1, 'over']]) {
+      renderStatus({ ...state, remaining_seconds: talkLeft, slide_target_seconds: 20, slide_target_remaining_seconds: slideLeft }, () => {}, warnings);
+      assert.equal(element('elapsed').dataset.pace, expected);
+      assert.equal(element('slide-time').dataset.pace, expected);
+    }
+    assert.equal(element('slide-time-pace').textContent, 'Over target');
+    renderStatus(state, () => {}, warnings);
+    assert.equal(element('slide-time-pace').textContent, '');
+  } finally {
+    if (storage) Object.defineProperty(globalThis, 'localStorage', storage);
+    else delete globalThis.localStorage;
+    if (prior === undefined) delete globalThis.document;
+    else globalThis.document = prior;
+  }
 });
 
 test('migrates existing layouts and ignores the retired timer placement', () => {

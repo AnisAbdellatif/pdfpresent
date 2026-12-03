@@ -10,7 +10,40 @@ export function fmt(seconds) {
   return `${seconds < 0 ? '−' : ''}${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
 }
 
-export function renderStatus(s, audienceImage) {
+const WARNING_DEFAULT = 25;
+
+export function initTimingWarnings(onChange) {
+  const warnings = {};
+  for (const kind of ['talk', 'slide']) {
+    const input = $(`timing-warning-${kind}`), key = `pdf-presenter-next.timing-warning.${kind}`;
+    let saved;
+    try { saved = Number(globalThis.localStorage.getItem(key)); } catch { /* Optional storage. */ }
+    warnings[kind] = Number.isInteger(saved) && saved >= 1 && saved <= 100 ? saved : WARNING_DEFAULT;
+    input.value = warnings[kind];
+    input.onchange = () => {
+      if (!input.reportValidity()) {
+        input.value = warnings[kind];
+        return;
+      }
+      warnings[kind] = input.valueAsNumber;
+      try { globalThis.localStorage.setItem(key, warnings[kind]); } catch { /* Optional storage. */ }
+      onChange();
+    };
+  }
+  return warnings;
+}
+
+function pace(remaining, target, warning) {
+  if (target == null) return '';
+  return remaining < 0 ? 'over' : remaining * 100 <= target * warning ? 'low' : 'on-track';
+}
+
+function renderPace(id, state) {
+  $(id).dataset.pace = state;
+  setText(`${id}-pace`, { 'on-track': 'On track', low: 'Time running low', over: 'Over target' }[state] ?? '');
+}
+
+export function renderStatus(s, audienceImage, warnings = { talk: WARNING_DEFAULT, slide: WARNING_DEFAULT }) {
   const mode = s.blank ? 'black' : s.frozen ? 'frozen' : s.page ? 'live' : 'noslide';
   const visibility = s.audience_visible === true ? 'visible' : s.audience_visible === false ? 'hidden' : 'unknown';
   const visible = visibility === 'visible';
@@ -47,8 +80,9 @@ export function renderStatus(s, audienceImage) {
   position.value = s.page || 0;
   setText('position-detail', !s.page ? 'Open a PDF to begin' : !s.next_page ? 'Last slide · end of deck' : s.page === 1 ? 'First slide · next is slide 2' : `Next is slide ${s.next_page}`);
 
-  const timer = s.time_status === 'over' ? 'over' : s.time_status === 'low' ? 'low' : s.timer_running ? 'running' : s.timer_paused ? 'paused' : 'stopped';
-  const timerText = { over: 'Over time', low: 'One minute or less', running: 'Running', paused: 'Paused', stopped: 'Stopped' }[timer];
+  const talkPace = pace(s.remaining_seconds, s.target_seconds, warnings.talk);
+  const timer = talkPace === 'on-track' ? (s.timer_running ? 'running' : s.timer_paused ? 'paused' : 'stopped') : talkPace;
+  const timerText = { over: 'Over time', low: 'Time running low', running: 'Running', paused: 'Paused', stopped: 'Stopped' }[timer];
   for (const id of ['time-summary', 'timer-trigger', 'status']) $(id).dataset.state = timer;
   const remaining = fmt(s.remaining_seconds);
   setText('time-left', remaining);
@@ -61,6 +95,8 @@ export function renderStatus(s, audienceImage) {
   setText('elapsed', fmt(s.elapsed_seconds));
   setText('remaining', remaining);
   setText('slide-time', fmt(s.slide_seconds));
+  renderPace('elapsed', talkPace);
+  renderPace('slide-time', pace(s.slide_target_remaining_seconds, s.slide_target_seconds, warnings.slide));
   setText('status', `${timer === 'low' || timer === 'over' ? timerText : `Timer ${timerText.toLowerCase()}`}${(timer === 'low' || timer === 'over') && s.timer_paused ? ' · Paused' : ''}`);
   setText('pause', s.timer_running ? 'Pause timer' : s.timer_paused ? 'Resume timer' : 'Start timer');
 }

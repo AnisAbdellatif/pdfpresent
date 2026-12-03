@@ -122,9 +122,9 @@
     <section class="timing" data-widget="timing">
       <h2>Timing</h2>
       <dl>
-        <div><dt>Elapsed</dt><dd id="elapsed">00:00</dd></div>
+        <div><dt>Elapsed</dt><dd id="elapsed">00:00</dd><dd id="elapsed-pace" class="pace-detail"></dd></div>
         <div><dt>Remaining</dt><dd id="remaining">20:00</dd></div>
-        <div><dt>Current slide</dt><dd id="slide-time">00:00</dd></div>
+        <div><dt>Current slide</dt><dd id="slide-time">00:00</dd><dd id="slide-time-pace" class="pace-detail"></dd></div>
         <div><dt>Local time</dt><dd id="clock">—</dd></div>
       </dl>
     </section>
@@ -213,6 +213,13 @@
       <button id="reset" type="button">Reset</button>
     </div>
     <p id="status" data-state="stopped">Timer stopped</p>
+    <fieldset id="timing-warnings">
+      <legend>Warn when this much time remains</legend>
+      <div class="controls">
+        <label>Talk <input id="timing-warning-talk" type="number" min="1" max="100" step="1" value="25" required aria-label="Talk warning percentage"> %</label>
+        <label>Slide <input id="timing-warning-slide" type="number" min="1" max="100" step="1" value="25" required aria-label="Slide warning percentage"> %</label>
+      </div>
+    </fieldset>
     <form id="slide-target">
       <div class="controls">
         <label>Slide target (seconds) <input type="number" min="1" max="86400" step="1" aria-describedby="slide-target-hint" disabled></label>

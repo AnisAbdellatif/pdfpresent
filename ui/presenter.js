@@ -1,6 +1,6 @@
 import { call, subscribe, createImageSlot, createRefresh } from './bridge.js';
 import { initLayoutEditor, dialogControls } from './layout-editor.js';
-import { fmt, renderStatus, setText } from './presenter-status.js';
+import { fmt, initTimingWarnings, renderStatus, setText } from './presenter-status.js';
 import { initShortcuts } from './shortcuts.js';
 import { initSlideTarget } from './slide-target.js';
 import { initPdfNavigation } from './pdf-navigation.js';
@@ -32,6 +32,7 @@ function noteStatus(text) {
   $('note-status').dataset.state = text === 'Unsaved draft' ? 'dirty' : text === 'Saved' ? 'saved' : 'empty';
 }
 
+const timingWarnings = initTimingWarnings(() => { if (state) renderStatus(state, audienceImage, timingWarnings); });
 const refresh = createRefresh(() => call('get_state'), (s) => {
   const deckChanged = state?.deck_id !== s.deck_id, pageChanged = state?.page !== s.page;
   const settingsChanged = state?.target_seconds !== s.target_seconds || state?.notes_font_px !== s.notes_font_px;
@@ -72,7 +73,7 @@ const refresh = createRefresh(() => call('get_state'), (s) => {
     }
   }
   if (noteChanged && !drafts.has(noteKey)) $('notes').value = s.note;
-  renderStatus(s, audienceImage);
+  renderStatus(s, audienceImage, timingWarnings);
   updateSlideTarget(s);
   if (settingsChanged) {
     $('duration').value = s.target_seconds / 60;
