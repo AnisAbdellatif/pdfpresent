@@ -51,7 +51,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential pkg-config libwebkit2gtk-4.1-dev libxdo-dev libayatana-appindicator3-dev librsvg2-dev libglib2.0-bin patchelf libfuse2t64
+          sudo apt-get install -y build-essential pkg-config libwebkit2gtk-4.1-dev libxdo-dev libayatana-appindicator3-dev librsvg2-dev libglib2.0-bin patchelf libfuse2t64 xvfb xauth dbus-daemon
       - name: Stage verified PDFium
         run: |
           if [[ "$RUNNER_OS" == Windows ]]; then
@@ -78,6 +78,23 @@ jobs:
         run: node --test ui/tests/*.test.mjs
       - name: Native renderer smoke
         run: cargo run --locked --features desktop -- --check crates/presenter-core/tests/fixtures/two-pages.pdf
+      - name: Linux two-window E2E smoke
+        id: linux_e2e_smoke
+        if: runner.os == 'Linux'
+        timeout-minutes: 15
+        run: |
+          set -o pipefail
+          dbus-run-session -- xvfb-run -a -e "$RUNNER_TEMP/xvfb.log" -s '-screen 0 1920x1080x24' node scripts/e2e/run.mjs --smoke 2>&1 | tee "$RUNNER_TEMP/e2e-smoke.log"
+      - name: Upload failed Linux E2E diagnostics
+        if: failure() && runner.os == 'Linux' && steps.linux_e2e_smoke.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-e2e-smoke-failure
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/e2e-smoke.log
+            ${{ runner.temp }}/xvfb.log
+            e2e-failure.png
       # Tauri signs with the Developer ID certificate and notarizes + staples the .app when
       # these variables exist; absent secrets leave them unset (empty values would break it).
       - name: Enable macOS signing and notarization
