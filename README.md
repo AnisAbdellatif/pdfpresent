@@ -17,6 +17,8 @@ Omit the PDF path to use the **Open PDF** picker. Select **Show audience** to op
 
 Use the arrow keys, Page Up/Down, or a clicker that sends those keys. Home/End jump to the first/last page; `B` blacks out the audience, and `F` freezes it. The timer starts on the first forward move and can be paused or reset. Save notes explicitly per slide before closing the presenter. Notes go in a JSON sidecar (`slides.pdf.presenter.json`) beside the PDF, not into the PDF. If another program changes that file, reopen the PDF before editing again.
 
+Use **Layout** in the presenter console to show or hide the current slide, next slide, notes and timing panels, move them up or down, change their width and height, or reset to the default layout. The layout is stored on this device (browser local storage) and applies to every deck; if the preference cannot be written, changes still apply until the console closes.
+
 ## Test without a desktop
 
 ```sh
@@ -25,7 +27,7 @@ cargo test --locked
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked -p presenter-core -- --ignored # real Poppler render
 cargo run --locked -- --check ./slides.pdf
-node --test ui/tests/bridge.test.mjs # Node.js 22+
+node --test ui/tests/*.test.mjs # Node.js 22+
 ```
 
 `--check` loads the deck and notes and renders page 1 using Poppler; it does not open a window. The desktop varies with the window manager; only Linux is in scope for the POC. Password-protected PDFs are not supported.
