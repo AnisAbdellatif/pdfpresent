@@ -110,11 +110,16 @@
         <button id="layout-toggle" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="layout-editor">Layout and shortcuts…</button>
       </div>
     </details>
-    <div id="outline" class="controls" hidden>
-    <label for="outline-list">PDF bookmarks</label>
-    <select id="outline-list" disabled></select>
-    <button id="outline-jump" type="button" disabled>Jump to bookmark</button>
-    <span id="outline-status" role="status"></span>
+    <div id="outline" role="dialog" aria-labelledby="outline-title" hidden>
+      <div class="dialog-head">
+        <div><h2 id="outline-title">PDF outline</h2><p class="detail">Choose a bookmark to jump to its slide.</p></div>
+        <button id="outline-close" class="icon-btn" type="button" title="Close outline" aria-label="Close outline"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      </div>
+      <select id="outline-list" size="10" aria-labelledby="outline-title" disabled></select>
+      <div class="controls">
+        <button id="outline-jump" class="primary" type="button" disabled>Jump to bookmark</button>
+        <span id="outline-status" class="detail" role="status"></span>
+      </div>
     </div>
   </header>
 
@@ -160,8 +165,6 @@
       <div class="dialog-head">
         <div><h2 id="overview-title">Overview</h2><p id="overview-range" class="detail"></p></div>
         <div class="controls">
-          <button id="overview-previous" type="button">Previous thumbnails</button>
-          <button id="overview-next" type="button">Next thumbnails</button>
           <button id="overview-close" type="button" autofocus>Close</button>
         </div>
       </div>
