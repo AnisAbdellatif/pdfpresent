@@ -137,7 +137,7 @@ function loadedPresenter(bindings = {}) {
     },
     fileShortcutLabel,
     initShortcuts(root, storage, mac, changed) { assert.equal(root, settingsUi.root); changed(defaults); return settingsUi.lookup; },
-    initLayoutEditor() {}, initNotesFit: () => () => {}, initTimingWarnings() {}, dialogControls: () => ({}), setText() {}, fmt() {}, renderStatus() {},
+    initLayoutEditor() {}, initUpdates() {}, initNotesFit: () => () => {}, initTimingWarnings() {}, dialogControls: () => ({}), setText() {}, fmt() {}, renderStatus() {},
     initSlideTarget: () => () => {}, initPdfNavigation: () => () => {}, setInterval() {},
   });
   return { calls, refresh, key(key, { focused, ...options } = {}) {
