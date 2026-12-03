@@ -25,6 +25,8 @@ Omit the PDF path to use **Open PDF** (`Ctrl+O` on Windows/Linux, `Cmd+O` on mac
 
 Use arrow keys, Page Up/Down, or a clicker that sends those keys. Home/End jump to the first/last page; `B` blacks out the audience, and `F` freezes it. The timer starts on the first forward move and can be paused or reset. Save notes explicitly per slide before closing. Notes go in a JSON sidecar (`slides.pdf.presenter.json`) beside the PDF, not into the PDF. If another program changes that file, reopen the PDF before editing again.
 
+Use **Layout** in the presenter console to show or hide the current slide, next slide, notes and timing panels, move them up or down, change their width and height, or reset to the default layout. The layout is stored on this device (browser local storage) and applies to every deck; if the preference cannot be written, changes still apply until the console closes.
+
 ## Build installers
 
 After staging PDFium, run:
