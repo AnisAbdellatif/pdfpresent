@@ -8,9 +8,9 @@ export function initUpdates(call, root, { subscribe, confirmUnsaved }) {
   for (const button of buttons) {
     button.onclick = async () => {
       try {
-        await call('set_update_channel', { channel: button.dataset.channel });
+        const reason = await call('set_update_channel', { channel: button.dataset.channel });
         mark(button.dataset.channel);
-        show(`Updates now follow the ${button.dataset.channel} channel.`);
+        show(reason ?? `Updates now follow the ${button.dataset.channel} channel.`);
       } catch (error) { show(String(error)); }
     };
   }

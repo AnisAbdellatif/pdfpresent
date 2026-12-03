@@ -96,15 +96,24 @@ pub fn set_update_channel(
     window: WebviewWindow,
     app: AppHandle,
     channel: String,
-) -> Result<(), String> {
+) -> Result<Option<String>, String> {
     super::presenter_only(window.label())?;
     if !matches!(channel.as_str(), "beta" | "stable") {
         return Err("Unknown update channel.".into());
     }
-    let file = channel_file(&app)?;
-    let dir = file.parent().ok_or("No config directory.")?;
-    std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
-    std::fs::write(file, channel).map_err(|error| error.to_string())
+    write_atomically(&channel_file(&app)?, &channel).map_err(|error| error.to_string())?;
+    Ok(unsupported().map(Into::into))
+}
+
+/// A crash mid-write must not leave a truncated file; rename replaces it in one step.
+fn write_atomically(file: &std::path::Path, contents: &str) -> std::io::Result<()> {
+    let dir = file
+        .parent()
+        .ok_or_else(|| std::io::Error::other("No config directory."))?;
+    std::fs::create_dir_all(dir)?;
+    let temporary = file.with_extension("tmp");
+    std::fs::write(&temporary, contents)?;
+    std::fs::rename(temporary, file)
 }
 
 /// Manual check from the settings dialog; returns the text to show.
@@ -185,12 +194,26 @@ async fn check(app: &AppHandle) -> Result<String, Failure> {
 
 #[cfg(test)]
 mod tests {
-    use super::{default_channel, feed_url};
+    use super::{default_channel, feed_url, write_atomically};
 
     #[test]
     fn channel_follows_prerelease_suffix() {
         assert_eq!(default_channel("0.1.0-beta.1"), "beta");
         assert_eq!(default_channel("0.1.0"), "stable");
         assert!(feed_url("beta").ends_with("/beta/latest.json"));
+    }
+
+    #[test]
+    fn channel_write_replaces_the_file() {
+        let dir = std::env::temp_dir().join(format!("pdfpresent-channel-{}", std::process::id()));
+        let file = dir.join("config").join("update-channel");
+        write_atomically(&file, "beta").unwrap();
+        write_atomically(&file, "stable").unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "stable");
+        assert_eq!(
+            std::fs::read_dir(file.parent().unwrap()).unwrap().count(),
+            1
+        );
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }
