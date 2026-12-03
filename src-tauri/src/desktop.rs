@@ -19,6 +19,7 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 mod displays;
 mod platform;
+mod updater;
 
 #[derive(Default)]
 struct Host {
@@ -537,6 +538,7 @@ fn audience_window(
 pub fn run(path: Option<PathBuf>, context: tauri::Context<tauri::Wry>) -> Result<(), String> {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Arc::new(Host::default()))
         .manage(displays::Displays::default())
         .on_window_event(|window, event| {
@@ -561,6 +563,7 @@ pub fn run(path: Option<PathBuf>, context: tauri::Context<tauri::Wry>) -> Result
             audience_window
         ])
         .setup(move |app| {
+            updater::check_on_start(app.handle().clone());
             let audience =
                 WebviewWindowBuilder::new(app, "audience", WebviewUrl::App("audience.html".into()))
                     .title("Audience — PDFPresent")

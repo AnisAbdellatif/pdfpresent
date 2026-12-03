@@ -66,10 +66,47 @@ jobs:
     permissions:
       contents: read
 
+  feed:
+    # Builds and verifies the update feeds after the whole matrix; the dry run exercises it too.
+    needs: [plan, build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: installers-*
+          path: dist
+          merge-multiple: true
+      - run: sudo apt-get update && sudo apt-get install -y minisign
+      - name: Build and verify feeds
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          PRERELEASE: ${{ needs.plan.outputs.prerelease }}
+          REPO: ${{ github.repository }}
+          SITE: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+        run: |
+          set -euo pipefail
+          # The beta feed also carries stables; a feed never moves back to an older version.
+          channels=(beta); [ "$PRERELEASE" = true ] || channels+=(stable)
+          for channel in "${channels[@]}"; do
+            curl -fsSL "$SITE/$channel/latest.json" -o existing.json || rm -f existing.json
+            python3 -I scripts/build-updater-feed.py --dist dist --version "$VERSION" --tag "$TAG" \
+              --repo "$REPO" --out "feed/$channel/latest.json" --keep-if-newer existing.json
+            rm -f existing.json
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: updater-feed
+          path: feed
+          if-no-files-found: ignore
+
   publish:
     # Only a pushed tag publishes; workflow_dispatch stops after the builds.
     if: github.ref_type == 'tag'
-    needs: [plan, build]
+    needs: [plan, build, feed]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -80,6 +117,10 @@ jobs:
           pattern: installers-*
           path: dist
           merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: updater-feed
+          path: feed
       - name: Checksums
         run: cd dist && sha256sum -- * > SHA256SUMS
       - name: GitHub release
@@ -96,4 +137,18 @@ jobs:
             gh release create "$TAG" --verify-tag --draft --title "$TAG" --generate-notes ${flag[@]+"${flag[@]}"}
           fi
           scripts/upload-release-assets.sh "$TAG" dist/*
+          # Feeds go live after the assets are uploaded and before the release is published.
+          # Pages serves the gh-pages branch (enable it once: Settings > Pages).
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          url="https://github.com/$GH_REPO"
+          if git ls-remote --exit-code --heads "$url" gh-pages >/dev/null 2>&1; then
+            git -c http.extraheader="$auth" clone --depth 1 --branch gh-pages "$url" pages
+          else
+            git init -b gh-pages pages && git -C pages remote add origin "$url"
+          fi
+          cp -R feed/. pages/ && touch pages/.nojekyll
+          git -C pages add -A
+          git -C pages -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com \
+            commit -m "Update feeds for $TAG" || echo "feeds unchanged"
+          git -C pages -c http.extraheader="$auth" push origin gh-pages
           gh release edit "$TAG" --draft=false

@@ -5,13 +5,15 @@ edition = "2024"
 
 [features]
 default = []
-desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-dialog", "dep:serde"]
+desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-dialog", "dep:tauri-plugin-updater", "dep:serde_json", "dep:serde"]
 
 [dependencies]
 presenter-core = { path = "../crates/presenter-core" }
 serde = { version = "1", features = ["derive"], optional = true }
 tauri = { version = "2", optional = true , features = [] }
 tauri-plugin-dialog = { version = "2", optional = true }
+tauri-plugin-updater = { version = "2", optional = true }
+serde_json = { version = "1", optional = true }
 
 [build-dependencies]
 tauri-build = { version = "2", optional = true , features = [] }

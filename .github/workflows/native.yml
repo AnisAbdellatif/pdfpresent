@@ -25,11 +25,14 @@ jobs:
           - runner: macos-15
             platform: mac-arm64
     runs-on: ${{ matrix.runner }}
-    # Apple signing secrets live in the "release" environment, which only v* tags and the dev
-    # branch may deploy to. Everything else (PRs, main pushes) builds unsigned.
-    environment: ${{ startsWith(matrix.platform, 'mac') && github.event_name != 'pull_request' && (github.ref_type == 'tag' || github.ref_name == 'dev') && 'release' || '' }}
+    # Apple and updater signing secrets live in the "release" environment, which only v* tags and
+    # the dev branch may deploy to. Everything else (PRs, main pushes) builds unsigned.
+    environment: ${{ github.event_name != 'pull_request' && (github.ref_type == 'tag' || github.ref_name == 'dev') && 'release' || '' }}
     env:
       HAS_SIGNING: ${{ secrets.APPLE_CERTIFICATE != '' }}
+      # Updater (minisign) key: when set, installers get .sig files for the update feed.
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
     defaults:
       run:
         shell: bash
@@ -125,6 +128,7 @@ jobs:
           # WiX (MSI) rejects pre-release versions such as 1.2.0-beta.1; NSIS takes full semver.
           version=$(sed -nE 's/^[[:space:]]*"version": "(.*)",?$/\1/p' src-tauri/tauri.conf.json | head -1)
           if [[ "$RUNNER_OS" == Windows && "$version" == *-* ]]; then args+=(--bundles nsis); fi
+          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then args+=(--config '{"bundle":{"createUpdaterArtifacts":true}}'); fi
           npx --yes @tauri-apps/cli@2.11.4 build --features desktop ${args[@]+"${args[@]}"} -- --locked
       - name: Verify macOS signature and notarization
         if: runner.os == 'macOS' && env.HAS_SIGNING == 'true'
@@ -142,7 +146,13 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           cd target/release/bundle/macos
+          # Tauri's own updater archive has no platform in its name and would collide across
+          # the two macOS legs; archive the .app ourselves and sign that for the update feed.
+          rm -f PDFPresent.app.tar.gz PDFPresent.app.tar.gz.sig
           tar -czf "PDFPresent-${{ matrix.platform }}.app.tar.gz" -- *.app
+          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            npx --yes @tauri-apps/cli@2.11.4 signer sign "PDFPresent-${{ matrix.platform }}.app.tar.gz"
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: installers-${{ matrix.platform }}
@@ -154,3 +164,6 @@ jobs:
             target/release/bundle/nsis/*.exe
             target/release/bundle/dmg/*.dmg
             target/release/bundle/macos/*.app.tar.gz
+            target/release/bundle/appimage/*.AppImage.sig
+            target/release/bundle/nsis/*.exe.sig
+            target/release/bundle/macos/*.app.tar.gz.sig
