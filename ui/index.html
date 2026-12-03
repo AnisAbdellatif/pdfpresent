@@ -34,8 +34,16 @@
       <button data-intent="back">Back</button>
       <label>Slide <input id="jump" type="number" min="1" disabled></label>
       <span id="counter">No deck</span>
+      <span id="page-label"></span>
       <button id="go" disabled>Go</button>
+      <button id="outline-toggle" type="button" aria-expanded="false" aria-controls="outline" disabled>Outline</button>
       <button id="overview-toggle" aria-expanded="false" aria-controls="overview" disabled>Show overview</button>
+      <div id="outline" hidden>
+        <label for="outline-list">PDF bookmarks</label>
+        <select id="outline-list" size="6" disabled></select>
+        <button id="outline-jump" type="button" disabled>Jump to bookmark</button>
+        <span id="outline-status" role="status"></span>
+      </div>
       <div class="controls" role="group" aria-label="Audience output">
         <span id="output" role="status">No slide</span>
         <button id="blank" data-intent="toggle_blank" aria-pressed="false">Black screen</button>

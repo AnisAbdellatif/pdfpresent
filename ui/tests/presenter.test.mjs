@@ -14,7 +14,7 @@ function presenter(platform, confirm = () => true) {
     document: { getElementById: element, querySelectorAll: () => [] }, navigator: { platform },
     window: { confirm, addEventListener: (name, handler) => { handlers[name] = handler; } },
     call: async name => { calls.push(name); }, subscribe: () => Promise.resolve(),
-    createImageSlot: () => () => {}, createRefresh: () => async () => {}, initLayoutEditor() {}, setInterval() {}, console,
+    createImageSlot: () => () => {}, createRefresh: () => async () => {}, initLayoutEditor() {}, initPdfNavigation: () => () => {}, setInterval() {}, console,
   });
   return { calls, element, key(options = {}) {
     const event = { key: 'o', target: { closest: () => true }, preventDefault() { this.prevented = true; }, ...options };
