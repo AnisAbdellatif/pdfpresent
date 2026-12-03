@@ -25,7 +25,7 @@ function presenter(platform, invoke, initial = {}) {
     call: async (name, args) => { calls.push(name); return invoke?.(name, args); },
     subscribe: (handler, event = 'presentation-changed') => { events[event] = handler; return Promise.resolve(); },
     createImageSlot: () => () => {}, createRefresh: (_, render) => { renderState = render; return async () => render(currentState); },
-    initLayoutEditor() {}, initNotesFit: () => () => {}, initTimingWarnings() {}, renderStatus() {}, setInterval() {}, console,
+    initLayoutEditor() {}, initUpdates() {}, initNotesFit: () => () => {}, initTimingWarnings() {}, renderStatus() {}, setInterval() {}, console,
     fileShortcutLabel,
     initShortcuts: (_, storage, mac, changed) => {
       const bindings = { ...defaultShortcuts(), ...initial.bindings };
