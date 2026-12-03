@@ -2288,7 +2288,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "pdf-presenter-next"
+name = "pdfpresent"
 version = "0.1.0"
 dependencies = [
  "presenter-core",

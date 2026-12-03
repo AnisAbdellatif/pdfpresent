@@ -78,7 +78,7 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           cd target/release/bundle/macos
-          tar -czf "PDF-Presenter-Next-${{ matrix.platform }}.app.tar.gz" -- *.app
+          tar -czf "PDFPresent-${{ matrix.platform }}.app.tar.gz" -- *.app
       - uses: actions/upload-artifact@v4
         with:
           name: installers-${{ matrix.platform }}

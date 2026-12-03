@@ -1,4 +1,4 @@
-export const SHORTCUTS_KEY = 'pdf-presenter-next.shortcuts.v1';
+export const SHORTCUTS_KEY = 'pdfpresent.shortcuts.v1';
 export const defaultShortcuts = () => ({ previous: '', next: '', first: '', last: '', toggle_blank: 'b', toggle_freeze: 'f' });
 
 const fixed = {

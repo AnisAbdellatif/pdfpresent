@@ -5,7 +5,7 @@ use presenter_core::{PdfDocument, Session, init_pdfium};
 #[cfg(feature = "desktop")]
 mod desktop;
 
-const USAGE: &str = "Usage: pdf-presenter-next [[--] FILE.pdf]\n       pdf-presenter-next --check FILE.pdf\n       pdf-presenter-next --help\n\nDesktop mode requires a build with --features desktop.";
+const USAGE: &str = "Usage: pdfpresent [[--] FILE.pdf]\n       pdfpresent --check FILE.pdf\n       pdfpresent --help\n\nDesktop mode requires a build with --features desktop.";
 
 #[cfg(target_os = "linux")]
 const PDFIUM_LIBRARY: &str = "libpdfium.so";

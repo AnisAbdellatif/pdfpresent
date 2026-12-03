@@ -1,4 +1,4 @@
-export const LAYOUT_KEY = 'pdf-presenter-next.presenter-layout.v1';
+export const LAYOUT_KEY = 'pdfpresent.presenter-layout.v1';
 const DEFAULTS = [['current', 3], ['next', 1], ['notes', 3], ['timing', 1]];
 const HEIGHTS = ['auto', 'short', 'tall'];
 
