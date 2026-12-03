@@ -15,12 +15,12 @@ function presenter(platform, invoke, initial = {}) {
       value: '', setAttribute() {}, removeAttribute() {}, click() { return this.onclick(); },
       addEventListener(name, fn) { this[`on${name}`] = fn; },
       showModal() { this.open = true; },
-      close(value) { this.open = false; this.returnValue = value; this.onclose(); },
+      close(value) { this.open = false; this.returnValue = value; this.onclose?.(); },
     });
     return elements.get(id);
   };
   vm.runInNewContext(source, {
-    document: { getElementById: element, querySelectorAll: selector => selector === '[data-window]' ? [element('audience-toggle'), element('audience-show-black'), element('audience-fullscreen'), element('audience-swap')] : [], querySelector: () => [...elements.values()].find(e => e.open) }, navigator: { platform },
+    document: { getElementById: element, querySelectorAll: selector => selector === '[data-window]' ? [element('audience-toggle'), element('audience-show-black'), element('audience-fullscreen'), element('audience-swap')] : selector === 'dialog[open]' ? [...elements.values()].filter(e => e.open) : [], querySelector: () => [...elements.values()].find(e => e.open) }, navigator: { platform },
     window: { addEventListener: (name, handler) => { handlers[name] = handler; } },
     dialogControls: () => ({}), fmt() {}, setText: (id, text) => { element(id).textContent = text; },
     call: async (name, args) => { calls.push(name); argsByCall.push(args); return invoke?.(name, args); },
@@ -264,20 +264,32 @@ test('project saving is unavailable without a deck', async () => {
   assert.deepEqual(ui.calls, []);
 });
 
-test('close guards drafts, ignores other dialogs, and exits immediately when clean', async () => {
+test('close guards drafts, closes other dialogs, and exits immediately when clean', async () => {
   const ui = presenter('Linux');
   await tick();
-  ui.element('overview').open = true;
-  await ui.events['presentation-close-requested']();
-  assert.deepEqual(ui.calls, []);
-  ui.element('overview').open = false;
   draft(ui, 'keep');
+  ui.element('layout-editor').open = true;
   const close = ui.events['presentation-close-requested']();
   assert.match(ui.element('discard-detail').textContent, /slide 7/);
+  assert.equal(ui.element('layout-editor').open, false);
   ui.element('discard-dialog').close('cancel');
   await close;
+  assert.deepEqual(ui.calls, []);
   const clean = presenter('Linux');
   await tick();
   await clean.events['presentation-close-requested']();
   assert.deepEqual(clean.calls, ['exit_presenter']);
+});
+
+test('close requested while busy runs once the work finishes', async () => {
+  let finish;
+  const ui = presenter('Linux', name => name === 'save_project' ? new Promise(r => { finish = r; }) : undefined);
+  await tick();
+  const saving = ui.element('save-project').click();
+  await ui.events['presentation-close-requested']();
+  assert.deepEqual(ui.calls, ['save_project']);
+  finish(false);
+  await saving;
+  await tick();
+  assert.deepEqual(ui.calls, ['save_project', 'exit_presenter']);
 });
