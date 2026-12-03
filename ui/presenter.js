@@ -1,5 +1,6 @@
 import { call, subscribe, createImageSlot, createRefresh } from './bridge.js';
 import { initLayoutEditor } from './layout-editor.js';
+import { initShortcuts } from './shortcuts.js';
 
 const $ = (id) => document.getElementById(id);
 const current = createImageSlot($('current'), report), next = createImageSlot($('next'), report);
@@ -132,7 +133,7 @@ $('overview-toggle').onclick = () => {
 $('overview-previous').onclick = () => { overviewStart -= BATCH; renderOverview(); };
 $('overview-next').onclick = () => { overviewStart += BATCH; renderOverview(); };
 
-const keys = { ArrowLeft: 'previous', PageUp: 'previous', ArrowRight: 'next', PageDown: 'next', ' ': 'next', b: 'toggle_blank', B: 'toggle_blank', f: 'toggle_freeze', F: 'toggle_freeze' };
+const shortcutAction = initShortcuts($('shortcut-settings'));
 const mac = /Mac/.test(navigator.userAgentData?.platform ?? navigator.platform);
 window.addEventListener('keydown', (event) => {
   if (!event.defaultPrevented && !event.altKey && !event.shiftKey &&
@@ -141,16 +142,16 @@ window.addEventListener('keydown', (event) => {
     if (!event.repeat) $('open').click();
     return;
   }
-  if (event.altKey || event.ctrlKey || event.metaKey || event.defaultPrevented || !state?.page ||
-      event.target.closest?.('input, textarea, select, [contenteditable], #layout-editor, #layout-toggle') ||
+  if (event.altKey || event.ctrlKey || event.metaKey || event.defaultPrevented || event.isComposing || !state?.page ||
+      (event.shiftKey && !/^[a-z]$/i.test(event.key)) ||
+      event.target.closest?.('input, textarea, select, [contenteditable], #layout-editor, #layout-toggle, #shortcut-settings') ||
       (event.key === ' ' && event.target.closest?.('button'))) return;
-  if (Object.hasOwn(keys, event.key)) {
-    event.preventDefault();
-    if (!event.repeat || !['b', 'B', 'f', 'F'].includes(event.key)) void intent(keys[event.key]);
-  } else if (event.key === 'Home' || event.key === 'End') {
-    event.preventDefault();
-    void intent('jump', { page: event.key === 'Home' ? 1 : state.page_count });
-  }
+  const action = shortcutAction(event.key);
+  if (!action) return;
+  event.preventDefault();
+  if (event.repeat && (action === 'toggle_blank' || action === 'toggle_freeze')) return;
+  if (action === 'first' || action === 'last') void intent('jump', { page: action === 'first' ? 1 : state.page_count });
+  else void intent(action);
 });
 initLayoutEditor();
 function clock() { $('clock').textContent = new Date().toLocaleTimeString(); }

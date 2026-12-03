@@ -25,6 +25,20 @@
     <p id="layout-hint" hidden>All widgets hidden. Open PDF, navigation, overview and output controls remain.</p>
     <div id="layout-rows"></div>
   </section>
+  <details id="shortcut-settings">
+    <summary>Keyboard shortcuts</summary>
+    <p>Fixed keys (not editable): Arrow Left / Page Up for Previous, Arrow Right / Page Down / Space for Next, Home for First, End for Last, and Ctrl/Cmd+O to open a PDF.</p>
+    <div class="controls">
+      <label for="shortcut-previous">Previous</label><select id="shortcut-previous" data-action="previous"></select>
+      <label for="shortcut-next">Next</label><select id="shortcut-next" data-action="next"></select>
+      <label for="shortcut-first">First</label><select id="shortcut-first" data-action="first"></select>
+      <label for="shortcut-last">Last</label><select id="shortcut-last" data-action="last"></select>
+      <label for="shortcut-blank">Black screen</label><select id="shortcut-blank" data-action="toggle_blank"></select>
+      <label for="shortcut-freeze">Freeze slide</label><select id="shortcut-freeze" data-action="toggle_freeze"></select>
+      <button id="shortcut-reset" type="button">Reset shortcuts</button>
+      <span role="status"></span>
+    </div>
+  </details>
   <main>
     <figure class="current" data-widget="current"><figcaption>Current</figcaption><div><img id="current" alt="Current slide" hidden></div></figure>
     <figure class="next" data-widget="next"><figcaption>Next</figcaption><div><img id="next" alt="Next slide" hidden></div></figure>
