@@ -95,6 +95,11 @@ jobs:
             ${{ runner.temp }}/e2e-smoke.log
             ${{ runner.temp }}/xvfb.log
             e2e-failure.png
+      - name: Require macOS signing for tag builds
+        if: runner.os == 'macOS' && github.ref_type == 'tag' && env.HAS_SIGNING != 'true'
+        run: |
+          echo "::error::APPLE_CERTIFICATE is missing in the release environment: a tag build must not ship unsigned macOS apps"
+          exit 1
       # Tauri signs with the Developer ID certificate and notarizes + staples the .app when
       # these variables exist; absent secrets leave them unset (empty values would break it).
       - name: Enable macOS signing and notarization
@@ -148,7 +153,7 @@ jobs:
           # Tauri's default bundle set skips rpm on Debian-based runners.
           if [[ "$RUNNER_OS" == Linux ]]; then args+=(--bundles deb rpm appimage); fi
           if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then args+=(--config '{"bundle":{"createUpdaterArtifacts":true}}'); fi
-          npx --yes @tauri-apps/cli@2.11.4 build --features desktop ${args[@]+"${args[@]}"} -- --locked
+          npx --yes @tauri-apps/cli@2.13.0 build --features desktop ${args[@]+"${args[@]}"} -- --locked
       - name: Verify macOS signature and notarization
         if: runner.os == 'macOS' && env.HAS_SIGNING == 'true'
         run: |
@@ -170,7 +175,9 @@ jobs:
           rm -f PDFPresent.app.tar.gz PDFPresent.app.tar.gz.sig
           tar -czf "PDFPresent-${{ matrix.platform }}.app.tar.gz" -- *.app
           if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
-            npx --yes @tauri-apps/cli@2.11.4 signer sign "PDFPresent-${{ matrix.platform }}.app.tar.gz"
+            # --app-version binds the signature to the version (the updater's requireSignedVersion).
+            version=$(sed -nE 's/^[[:space:]]*"version": "(.*)",?$/\1/p' "$GITHUB_WORKSPACE/src-tauri/tauri.conf.json" | head -1)
+            npx --yes @tauri-apps/cli@2.13.0 signer sign --app-version "$version" "PDFPresent-${{ matrix.platform }}.app.tar.gz"
           fi
       - uses: actions/upload-artifact@v4
         with:
