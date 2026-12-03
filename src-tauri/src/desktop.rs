@@ -670,6 +670,14 @@ async fn audience_window(
     Ok(())
 }
 
+/// Last cleanup before the process goes away: drops the deck so a project's temp PDF is deleted.
+fn release_for_exit(app: &tauri::AppHandle) {
+    app.state::<displays::Displays>().stop_awake();
+    if let Ok(mut session) = app.state::<Shared>().session.lock() {
+        *session = Session::default();
+    }
+}
+
 pub fn run(path: Option<PathBuf>, context: tauri::Context<tauri::Wry>) -> Result<(), String> {
     let builder = tauri::Builder::default();
     #[cfg(all(feature = "e2e", debug_assertions))]
@@ -767,7 +775,7 @@ pub fn run(path: Option<PathBuf>, context: tauri::Context<tauri::Wry>) -> Result
                 api.prevent_exit();
                 request_presenter_exit(app);
             }
-            tauri::RunEvent::Exit => app.state::<displays::Displays>().stop_awake(),
+            tauri::RunEvent::Exit => release_for_exit(app),
             #[cfg(target_os = "macos")]
             tauri::RunEvent::Opened { urls } => open_received(app, urls),
             _ => {}
