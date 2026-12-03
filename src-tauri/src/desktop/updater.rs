@@ -130,6 +130,12 @@ pub async fn check_for_updates(window: WebviewWindow, app: AppHandle) -> Result<
 #[tauri::command]
 pub async fn install_update(window: WebviewWindow, app: AppHandle) -> Result<(), String> {
     super::presenter_only(window.label())?;
+    // Shares the check flag so a check can't start (and replace the update) mid-download.
+    let checking = app.state::<Checking>();
+    if checking.0.swap(true, Ordering::AcqRel) {
+        return Err("An update check or install is already running.".into());
+    }
+    let _guard = CheckGuard(&checking.0);
     let update = app
         .state::<PendingUpdate>()
         .0
@@ -150,7 +156,7 @@ async fn check(app: &AppHandle) -> Result<String, Failure> {
     if checking.0.swap(true, Ordering::AcqRel) {
         return Ok("An update check is already running.".into());
     }
-    let _guard = CheckGuard(&checking.0);
+    let guard = CheckGuard(&checking.0);
     let url = feed_url(&channel(app)).parse()?;
     // Windows: the installer exits the process inside download_and_install.
     let exiting = app.clone();
@@ -188,6 +194,8 @@ async fn check(app: &AppHandle) -> Result<String, Failure> {
         .0
         .lock()
         .map_err(|_| "Update lock failed.")? = Some(update);
+    // Release the flag first: the presenter may call install_update as soon as it gets the event.
+    drop(guard);
     app.emit_to("presenter", "update-install-requested", &version)?;
     Ok(format!("PDFPresent {version} is ready to install."))
 }
