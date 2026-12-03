@@ -45,7 +45,7 @@ const refresh = createRefresh(() => call('get_state'), (s) => {
     overviewStart = 1;
     setText('title', s.title || 'PDFPresent');
     $('empty-state').hidden = s.page != null;
-    for (const id of ['jump', 'overview-toggle']) $(id).disabled = s.page == null;
+    for (const id of ['jump', 'overview-toggle', 'first', 'last']) $(id).disabled = s.page == null;
     setText('target-import-status', '');
   }
   $('previous').disabled = s.page == null || s.page === 1;
@@ -219,6 +219,20 @@ $('overview').addEventListener('close', renderOverview);
 $('overview-previous').onclick = () => { overviewStart -= BATCH; renderOverview(); };
 $('overview-next').onclick = () => { overviewStart += BATCH; renderOverview(); };
 
+// Top-bar menus: one open at a time; an item click, outside click or Escape closes them.
+const menus = [...document.querySelectorAll('details.menu')];
+for (const m of menus) m.ontoggle = () => { if (m.open) for (const o of menus) if (o !== m) o.open = false; };
+window.addEventListener('click', (e) => {
+  for (const m of menus) if (m.open && (!m.contains(e.target) || e.target.closest('.menu-list button'))) m.open = false;
+});
+window.addEventListener('keydown', (e) => {
+  const m = menus.find((m) => m.open);
+  if (e.key !== 'Escape' || !m) return;
+  e.preventDefault();
+  m.open = false;
+  m.querySelector('summary').focus();
+});
+
 const shortcutAction = initShortcuts($('shortcut-settings'));
 const mac = /Mac/.test(navigator.userAgentData?.platform ?? navigator.platform);
 setText('open-shortcut', mac ? '⌘O' : 'Ctrl+O');
@@ -232,7 +246,7 @@ window.addEventListener('keydown', (event) => {
   }
   if (event.altKey || event.ctrlKey || event.metaKey || event.defaultPrevented || event.isComposing || !state?.page ||
       (event.shiftKey && !/^[a-z]$/i.test(event.key)) ||
-      event.target.closest?.('input, textarea, select, [contenteditable], #layout-editor, #layout-toggle, #shortcut-settings') ||
+      event.target.closest?.('input, textarea, select, [contenteditable], .menu, #layout-editor, #layout-toggle, #shortcut-settings') ||
       (event.key === ' ' && event.target.closest?.('button'))) return;
   const action = shortcutAction(event.key);
   if (!action) return;

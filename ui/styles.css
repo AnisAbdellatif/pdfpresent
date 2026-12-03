@@ -23,12 +23,13 @@ h2, h3 { font-size: .9375rem; }
 .app-bar, .controls, .panel-head, .dialog-head, .status-line { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .app-bar { min-height: 4rem; padding: .5rem var(--gutter); border-bottom: 1px solid var(--line); background: var(--base); }
 h1 { flex: 1 1 0; min-width: 6rem; font-size: 1.0625rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* Narrow windows: tighter bar; it wraps rather than clip if still too wide. */
-@media (max-width: 60rem) {
+/* Narrow windows: shorter labels keep the bar on one row; it wraps rather than clip. */
+@media (max-width: 76rem) {
   .app-bar { gap: .35rem; }
   .app-bar button { padding-inline: .55rem; font-size: .8125rem; }
-  .app-mark, #open-shortcut { display: none; }
-  h1 { min-width: 4rem; }
+  .app-mark, #focus-counter, .app-bar .segmented kbd, .app-bar .wide { display: none; }
+  .menu > summary { padding-inline: .55rem; font-size: .8125rem; }
+  h1 { min-width: 0; }
 }
 .app-mark { display: grid; place-items: center; flex: none; width: 1.75rem; height: 1.75rem; border-radius: .5rem; background: var(--ink); }
 .app-mark::before { content: ''; width: .875rem; height: .5625rem; border-radius: 2px; background: var(--base); }
@@ -50,7 +51,7 @@ input[type=range] { width: min(8rem, 35vw); }
 #status-band, #error-panel, main { margin-inline: var(--gutter); }
 #status-band, #error-panel { margin-block-start: var(--gap); }
 #status-band { display: grid; grid-template-columns: minmax(0, 1.6fr) repeat(2, minmax(0, 1fr)); }
-#status-band, nav, [data-widget], #empty-state, #error-panel {
+#status-band, [data-widget], #empty-state, #error-panel {
   min-width: 0;
   padding: var(--gap);
   border: 1px solid var(--line);
@@ -89,7 +90,6 @@ body.presenter { display: flex; flex-direction: column; height: 100dvh; overflow
 main { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--gap); margin-block: var(--gap); }
 main > :not(#workspace) { flex-shrink: 0; }
 #workspace { flex: 1; min-height: 0; display: grid; gap: var(--gap); }
-nav { position: relative; display: flex; flex-wrap: wrap; align-items: start; gap: var(--gap); }
 #nav-audience-slot:empty { display: none; }
 .jump-group { display: flex; align-items: center; gap: .4rem; color: var(--muted); font-size: .8125rem; font-weight: 600; }
 .jump-group input { width: 3.75rem; color: var(--ink); font-size: .9375rem; font-weight: 650; text-align: center; }
@@ -100,11 +100,24 @@ nav { position: relative; display: flex; flex-wrap: wrap; align-items: start; ga
 .segmented > button:last-child { border-start-end-radius: .5rem; border-end-end-radius: .5rem; }
 .segmented > button:is(:hover, :focus-visible, [aria-pressed=true], .primary) { position: relative; z-index: 1; }
 /* Live output actions sit at the end of the controls row. */
+/* Top bar: navigation left, output and app menus right. */
+.app-bar { position: relative; z-index: 2; }
+.app-bar :is(button, input, summary) { min-height: 2.25rem; }
+.bar-group, #nav-audience-slot { display: flex; align-items: center; gap: .4rem; }
 #nav-audience-slot { margin-inline-start: auto; }
-#outline { position: absolute; z-index: 1; inset: calc(100% + .25rem) 0 auto; padding: .5rem; border: 1px solid var(--edge); border-radius: .5rem; background: var(--panel); }
+body:has(#empty-state:not([hidden])) .app-bar :is(.bar-group, #nav-audience-slot) { display: none; }
+.menu { position: relative; }
+.menu > summary { display: flex; align-items: center; padding: .25rem .7rem; border: 1px solid var(--edge); border-radius: .5rem; background: var(--control); font-weight: 600; cursor: pointer; list-style: none; }
+.menu > summary::-webkit-details-marker { display: none; }
+.menu > summary::after { content: '▾'; margin-inline-start: .35em; font-size: .8em; }
+.menu > summary:hover, .menu[open] > summary { border-color: var(--blue); box-shadow: inset 0 0 0 1px var(--blue); }
+.menu-list { position: absolute; z-index: 3; inset-block-start: calc(100% + .25rem); inset-inline-end: 0; display: grid; min-width: 12rem; padding: .3rem; border: 1px solid var(--edge); border-radius: .5rem; background: var(--panel); box-shadow: 0 .75rem 2rem rgb(0 0 0 / .45); }
+.bar-group .menu-list { inset-inline: 0 auto; }
+.menu-list button { display: flex; justify-content: space-between; gap: 1rem; border-color: transparent; background: none; text-align: start; white-space: nowrap; }
+#outline { position: absolute; z-index: 3; inset: calc(100% + .25rem) auto auto var(--gutter); padding: .5rem; border: 1px solid var(--edge); border-radius: .5rem; background: var(--panel); }
 #outline-list { width: min(16rem, 100%); }
 #empty-state { display: grid; align-content: center; justify-items: start; flex: 1; }
-main:has(#empty-state:not([hidden])) > :is(nav, #workspace) { display: none; }
+main:has(#empty-state:not([hidden])) > #workspace { display: none; }
 #empty-state h2 { font-size: clamp(1.2rem, 2.5vw, 1.6rem); }
 #empty-state p { margin-block: .3rem .8rem; }
 #empty-state .detail { margin-block-end: 0; }
@@ -185,10 +198,7 @@ dd { margin: 0; font-size: 1.125rem; font-weight: 650; }
 [data-layout=focus] #focus-rail > :is(.timing, #audience-summary) { grid-column: 1 / -1; }
 #focus-rail .timing dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 [data-layout=custom] .timing dl { grid-template-columns: repeat(auto-fit, minmax(min(100%, 5rem), 1fr)); }
-[data-layout=focus] #nav-title, #audience-dialog-slot h2 { display: none; }
-.presenter nav { gap: .4rem; padding: .5rem; }
-.presenter nav .control-group h2 { position: absolute; clip-path: inset(50%); }
-.presenter nav button, .presenter nav input, .presenter nav select { min-height: 2.25rem; }
+#audience-dialog-slot h2 { display: none; }
 
 dialog { width: min(48rem, calc(100% - 2 * var(--gutter))); max-height: calc(100dvh - 2 * var(--gap)); padding: var(--gutter); border: 1px solid var(--edge); border-radius: .875rem; background: var(--panel); color: var(--ink); }
 dialog::backdrop { background: rgb(0 0 0 / .72); }

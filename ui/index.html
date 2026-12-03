@@ -12,14 +12,54 @@
     <h1 id="title">PDFPresent</h1>
     <span id="focus-counter" class="state-chip" aria-label="Current slide and total">No deck</span>
     <button id="audience-trigger" class="compact" type="button" data-mode="noslide" data-visibility="unknown" aria-haspopup="dialog" aria-expanded="false" aria-controls="audience-dialog" hidden>Audience: <span id="audience-compact">No slide</span></button>
-    <div id="window-controls" class="segmented" role="group" aria-label="Audience window">
-      <button id="audience-toggle" type="button" data-window="toggle"><span id="audience-toggle-label">Show / hide audience</span></button>
-      <button id="audience-fullscreen" type="button" data-window="fullscreen"><span id="audience-fullscreen-label">Fullscreen</span></button>
-      <button id="audience-swap" type="button" data-window="swap">Swap displays</button>
+    <div class="bar-group" role="group" aria-label="Navigate">
+      <div class="segmented">
+        <button id="previous" type="button" disabled>Previous <kbd>←</kbd></button>
+        <button id="next-button" class="primary" type="button" disabled>Next <kbd>→</kbd></button>
+      </div>
+      <label class="jump-group"><span class="wide">Slide</span> <input id="jump" type="number" min="1" aria-label="Slide number" disabled></label>
+      <details class="menu">
+        <summary>Go to</summary>
+        <div class="menu-list">
+          <button id="first" type="button" data-intent="first" disabled>First slide</button>
+          <button id="last" type="button" data-intent="last" disabled>Last slide</button>
+          <button id="overview-toggle" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="overview" disabled>Overview…</button>
+          <button id="outline-toggle" type="button" aria-expanded="false" aria-controls="outline" disabled>PDF outline…</button>
+        </div>
+      </details>
     </div>
-    <button id="timer-trigger" class="compact" type="button" data-state="stopped" aria-haspopup="dialog" aria-expanded="false" aria-controls="timer-dialog"><span class="timer-live">Timing: <span id="timer-compact">Stopped</span></span><span class="timer-settings">Timer settings</span></button>
-    <button id="layout-toggle" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="layout-editor">Layout</button>
-    <button id="open" class="primary" type="button">Open PDF <kbd id="open-shortcut">Ctrl+O</kbd></button>
+    <div id="nav-audience-slot">
+      <div id="audience-controls" role="group" aria-label="Audience output">
+        <div class="segmented">
+        <button id="blank" type="button" data-intent="toggle_blank" aria-pressed="false" disabled>Black<span class="wide"> screen</span> <span id="blank-state">Off</span></button>
+        <button id="freeze" type="button" data-intent="toggle_freeze" aria-pressed="false" disabled>Freeze<span class="wide"> slide</span> <span id="freeze-state">Off</span></button>
+        </div>
+      </div>
+    </div>
+    <details class="menu">
+      <summary>Display</summary>
+      <div class="menu-list" role="group" aria-label="Audience window">
+        <button id="audience-toggle" type="button" data-window="toggle"><span id="audience-toggle-label">Show / hide audience</span></button>
+        <button id="audience-fullscreen" type="button" data-window="fullscreen"><span id="audience-fullscreen-label">Fullscreen</span></button>
+        <button id="audience-swap" type="button" data-window="swap">Swap displays</button>
+
+      </div>
+    </details>
+    <button id="timer-trigger" class="compact" type="button" data-state="stopped" aria-haspopup="dialog" aria-expanded="false" aria-controls="timer-dialog"><span class="timer-live">Timing: <span id="timer-compact">Stopped</span></span><span class="timer-settings">Timer<span class="wide"> settings</span></span></button>
+    <details class="menu">
+      <summary>Menu</summary>
+      <div class="menu-list">
+        <button id="open" type="button">Open PDF… <kbd id="open-shortcut">Ctrl+O</kbd></button>
+        <button id="import-notes" type="button" disabled>Import notes…</button>
+        <button id="layout-toggle" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="layout-editor">Layout and shortcuts…</button>
+      </div>
+    </details>
+    <div id="outline" class="controls" hidden>
+    <label for="outline-list">PDF bookmarks</label>
+    <select id="outline-list" disabled></select>
+    <button id="outline-jump" type="button" disabled>Jump to bookmark</button>
+    <span id="outline-status" role="status"></span>
+    </div>
   </header>
 
   <section id="error-panel" aria-labelledby="error-title" hidden>
@@ -59,39 +99,6 @@
   </section>
 
   <main>
-    <nav aria-label="Presentation controls">
-      <div class="control-group" role="group" aria-labelledby="nav-title">
-        <h2 id="nav-title">Navigate</h2>
-        <div class="controls">
-          <div class="segmented">
-            <button id="previous" type="button" disabled>Previous <kbd>←</kbd></button>
-            <button id="next-button" class="primary" type="button" disabled>Next <kbd>→</kbd></button>
-          </div>
-          <label class="jump-group">Slide <input id="jump" type="number" min="1" disabled></label>
-          <div class="segmented">
-            <button id="outline-toggle" type="button" aria-expanded="false" aria-controls="outline" disabled>Outline</button>
-            <button id="overview-toggle" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="overview" disabled>Overview</button>
-          </div>
-        </div>
-      </div>
-      <div id="nav-audience-slot">
-        <div id="audience-controls" class="control-group" role="group" aria-labelledby="audience-controls-title">
-          <h2 id="audience-controls-title">Audience output</h2>
-          <div class="controls">
-          <div class="segmented">
-            <button id="blank" type="button" data-intent="toggle_blank" aria-pressed="false" disabled>Black screen <span id="blank-state">Off</span></button>
-            <button id="freeze" type="button" data-intent="toggle_freeze" aria-pressed="false" disabled>Freeze slide <span id="freeze-state">Off</span></button>
-          </div>
-          </div>
-        </div>
-      </div>
-      <div id="outline" class="controls" hidden>
-        <label for="outline-list">PDF bookmarks</label>
-        <select id="outline-list" disabled></select>
-        <button id="outline-jump" type="button" disabled>Jump to bookmark</button>
-        <span id="outline-status" role="status"></span>
-      </div>
-    </nav>
 
     <dialog id="overview" aria-labelledby="overview-title">
       <div class="dialog-head">
@@ -140,7 +147,6 @@
         <textarea id="notes" rows="6" disabled></textarea>
         <div class="controls">
           <button id="save-note" class="primary" type="button" disabled>Save notes</button>
-          <button id="import-notes" type="button" disabled>Import notes…</button>
           <span id="note-status" class="detail" role="status"></span>
         </div>
       </section>

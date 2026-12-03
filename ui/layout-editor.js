@@ -19,7 +19,8 @@ export function dialogControls(dialog, trigger, close) {
     if (!dialog.open) return;
     dialog.close();
     trigger.setAttribute('aria-expanded', false);
-    trigger.focus();
+    // A trigger inside a closed menu is hidden; return focus to the menu button instead.
+    (trigger.closest('details:not([open])')?.querySelector('summary') ?? trigger).focus();
   }
   dialog.addEventListener('cancel', (event) => { event.preventDefault(); dismiss(); });
   close.onclick = dismiss;
