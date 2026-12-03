@@ -4,8 +4,9 @@ import test from 'node:test';
 import vm from 'node:vm';
 
 const source = (await readFile(new URL('../presenter.js', import.meta.url), 'utf8')).replace(/^import .*;\n/gm, '');
-function presenter(platform, invoke) {
-  const elements = new Map(), calls = [], handlers = {};
+function presenter(platform, invoke, initial = {}) {
+  const elements = new Map(), calls = [], handlers = {}, events = {};
+  let currentState = { deck_id: 1, page: 7, ...initial }, renderState;
   const element = id => {
     if (!elements.has(id)) elements.set(id, {
       value: '', dataset: {}, setAttribute() {}, click() { return this.onclick(); },
@@ -16,17 +17,18 @@ function presenter(platform, invoke) {
     return elements.get(id);
   };
   vm.runInNewContext(source, {
-    document: { getElementById: element, querySelectorAll: () => [] }, navigator: { platform },
+    document: { getElementById: element, querySelectorAll: () => [], querySelector: () => [...elements.values()].find(e => e.open) }, navigator: { platform },
     window: { addEventListener: (name, handler) => { handlers[name] = handler; } },
     dialogControls: () => ({}), fmt() {}, setText: (id, text) => { element(id).textContent = text; },
-    call: async (name, args) => { calls.push(name); return invoke?.(name, args); }, subscribe: () => Promise.resolve(),
-    createImageSlot: () => () => {}, createRefresh: (_, render) => async () => render({ deck_id: 1, page: 7 }),
+    call: async (name, args) => { calls.push(name); return invoke?.(name, args); },
+    subscribe: (handler, event = 'presentation-changed') => { events[event] = handler; return Promise.resolve(); },
+    createImageSlot: () => () => {}, createRefresh: (_, render) => { renderState = render; return async () => render(currentState); },
     initLayoutEditor() {}, initNotesFit: () => () => {}, initTimingWarnings() {}, renderStatus() {}, setInterval() {}, console,
     initShortcuts: () => () => null,
     initSlideTarget: () => () => {},
     initPdfNavigation: () => () => {},
   });
-  return { calls, element, key(options = {}) {
+  return { calls, element, events, state(update) { currentState = { ...currentState, ...update }; renderState(currentState); }, key(options = {}) {
     const event = { key: 'o', target: { closest: () => true }, preventDefault() { this.prevented = true; }, ...options };
     handlers.keydown(event);
     return event;
@@ -88,4 +90,123 @@ test('imports pin the deck and slide and do not replace unsaved drafts', async (
   assert.deepEqual(imports, [[1, 7, 'notes'], [1, 7, 'slide_targets']]);
   assert.equal(ui.element('notes').value, 'Keep this draft');
   assert.equal(ui.element('target-import-status').textContent, 'Slide targets imported');
+});
+
+const tick = () => new Promise(setImmediate);
+function draft(ui, text) {
+  ui.element('notes').value = text;
+  ui.element('notes').oninput();
+}
+
+test('project save sends all deck drafts and retains edits typed during saving', async () => {
+  let finish, payload;
+  const ui = presenter('MacIntel', (name, args) => {
+    if (name === 'save_project') { payload = args; return new Promise(resolve => { finish = resolve; }); }
+  }, { is_project: true });
+  await tick();
+  draft(ui, 'slide seven');
+  ui.state({ page: 8 });
+  draft(ui, 'slide eight');
+  const save = ui.element('save-project').click();
+  assert.equal(JSON.stringify(payload), JSON.stringify({ deckId: 1, drafts: { 7: 'slide seven', 8: 'slide eight' } }));
+  assert.equal(ui.element('save-note').disabled, true);
+  assert.equal(ui.element('import-notes').disabled, true);
+  assert.equal(ui.element('import-targets').disabled, true);
+  await ui.element('save-note').click();
+  await ui.element('import-targets').click();
+  await ui.element('open').click();
+  await ui.events['presentation-close-requested']();
+  assert.deepEqual(ui.calls, ['save_project']);
+  assert.notEqual(ui.element('discard-dialog').open, true);
+  draft(ui, 'new edit');
+  finish(true);
+  await save;
+  assert.equal(ui.element('project-status').textContent, 'Project saved');
+  assert.equal(ui.element('note-status').textContent, 'Unsaved draft');
+  const open = ui.element('open').click();
+  assert.match(ui.element('discard-detail').textContent, /slide 8/);
+  assert.doesNotMatch(ui.element('discard-detail').textContent, /7/);
+  ui.element('discard-dialog').close('cancel');
+  await open;
+  assert.equal(ui.element('notes').value, 'new edit');
+});
+
+test('project cancellation and errors retain drafts; PDF export never clears source drafts', async () => {
+  for (const result of ['cancel', 'error', 'export']) {
+    const ui = presenter('Linux', name => {
+      if (name !== 'save_project') return;
+      if (result === 'error') throw new Error('disk full');
+      return result === 'export';
+    }, { is_project: result !== 'export' });
+    await tick();
+    draft(ui, 'keep');
+    await ui.element('save-project').click();
+    assert.equal(ui.element('notes').value, 'keep');
+    assert.equal(ui.element('save-project').disabled, false);
+    if (result === 'error') assert.equal(ui.element('error-title').textContent, 'Project was not saved');
+    if (result === 'export') assert.match(ui.element('project-status').textContent, /source PDF notes unchanged/);
+    const open = ui.element('open').click();
+    assert.equal(ui.element('discard-dialog').open, true);
+    ui.element('discard-dialog').close('cancel');
+    await open;
+  }
+});
+
+test('successful loaded-project save clears only saved drafts and note saves are staged', async () => {
+  const ui = presenter('MacIntel', name => name === 'save_project' ? true : undefined, { is_project: true });
+  await tick();
+  draft(ui, 'saved draft');
+  await ui.element('save-project').click();
+  await ui.element('open').click();
+  assert.deepEqual(ui.calls, ['save_project', 'open_pdf']);
+  draft(ui, 'staged');
+  await ui.element('save-note').click();
+  assert.match(ui.element('note-status').textContent, /Staged in project/);
+});
+
+test('open and close guard prepared project changes without frontend drafts', async () => {
+  const ui = presenter('MacIntel', undefined, { is_project: true, project_dirty: true });
+  await tick();
+  const open = ui.element('open').click();
+  assert.match(ui.element('discard-detail').textContent, /project notes and slide targets/);
+  await ui.events['presentation-close-requested']();
+  assert.deepEqual(ui.calls, []);
+  ui.element('discard-dialog').close('cancel');
+  await open;
+  const close = ui.events['presentation-close-requested']();
+  assert.equal(ui.element('discard-title').textContent, 'Discard changes and close?');
+  await ui.events['presentation-close-requested']();
+  ui.element('discard-dialog').close('cancel');
+  await close;
+  assert.deepEqual(ui.calls, []);
+  const confirmed = ui.events['presentation-close-requested']();
+  ui.element('discard-dialog').close('discard');
+  await confirmed;
+  assert.deepEqual(ui.calls, ['exit_presenter']);
+});
+
+test('project saving is unavailable without a deck', async () => {
+  const ui = presenter('Linux', undefined, { page: null, deck_id: null });
+  await tick();
+  assert.equal(ui.element('save-project').disabled, true);
+  await ui.element('save-project').click();
+  assert.deepEqual(ui.calls, []);
+});
+
+test('close guards drafts, ignores other dialogs, and exits immediately when clean', async () => {
+  const ui = presenter('Linux');
+  await tick();
+  ui.element('overview').open = true;
+  await ui.events['presentation-close-requested']();
+  assert.deepEqual(ui.calls, []);
+  ui.element('overview').open = false;
+  draft(ui, 'keep');
+  const close = ui.events['presentation-close-requested']();
+  assert.match(ui.element('discard-detail').textContent, /slide 7/);
+  ui.element('discard-dialog').close('cancel');
+  await close;
+  const clean = presenter('Linux');
+  await tick();
+  await clean.events['presentation-close-requested']();
+  assert.deepEqual(clean.calls, ['exit_presenter']);
 });

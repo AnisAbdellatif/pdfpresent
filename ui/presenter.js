@@ -10,7 +10,7 @@ const $ = (id) => document.getElementById(id);
 const current = createImageSlot($('current'), report), next = createImageSlot($('next'), report);
 const audienceImage = createImageSlot($('audience-image'), report);
 const drafts = new Map(), thumbnails = [];
-let state, noteKey, overviewStart = 1, opening = false, saving = false, importing = false;
+let state, noteKey, overviewStart = 1, opening = false, saving = false, importing = false, savingProject = false, closing = false;
 const BATCH = 12;
 
 function report(error, title = 'Something went wrong', retry) {
@@ -23,10 +23,12 @@ function report(error, title = 'Something went wrong', retry) {
 $('error-dismiss').onclick = () => report();
 function updateImportControls() {
   const noDeck = state?.page == null;
-  $('import-notes').disabled = noDeck || saving || importing;
-  $('import-targets').disabled = noDeck || importing;
+  $('import-notes').disabled = noDeck || saving || importing || savingProject;
+  $('import-targets').disabled = noDeck || importing || savingProject;
   $('notes').disabled = noDeck || importing;
-  $('save-note').disabled = noDeck || saving || importing;
+  $('save-note').disabled = noDeck || saving || importing || savingProject;
+  $('save-project').disabled = noDeck || saving || importing || savingProject || opening || closing;
+  $('open').disabled = saving || importing || savingProject || opening || closing;
 }
 function noteStatus(text) {
   setText('note-status', text);
@@ -47,6 +49,7 @@ const refresh = createRefresh(() => call('get_state'), (s) => {
     $('empty-state').hidden = s.page != null;
     for (const id of ['go', 'jump', 'overview-toggle']) $(id).disabled = s.page == null;
     setText('target-import-status', '');
+    setText('project-status', '');
   }
   $('previous').disabled = s.page == null || s.page === 1;
   $('next-button').disabled = s.next_page == null;
@@ -90,6 +93,7 @@ const refresh = createRefresh(() => call('get_state'), (s) => {
   updatePdfNavigation(s);
 });
 async function intent(type, extra = {}, deckId) {
+  if (type === 'set_slide_target' && (savingProject || opening || closing)) return;
   const args = { intent: { type, ...extra } };
   if (deckId !== undefined) args.deckId = deckId;
   try { await call('dispatch', args); await refresh(); }
@@ -128,9 +132,13 @@ function renderOverview() {
   updateOverviewSelection();
 }
 
-function confirmDiscard() {
+function confirmDiscard(close = false) {
   const pages = Array.from(drafts.keys(), key => Number(key.split(':')[1])).sort((a, b) => a - b);
-  setText('discard-detail', `Unsaved notes on ${pages.length === 1 ? 'slide' : 'slides'} ${pages.join(', ')} will be discarded if another PDF opens. Saved notes are not affected.`);
+  setText('discard-title', close ? 'Discard changes and close?' : 'Discard changes and open?');
+  setText('discard-confirm', close ? 'Discard changes and close' : 'Discard changes and open');
+  const notes = pages.length ? `Unsaved notes on ${pages.length === 1 ? 'slide' : 'slides'} ${pages.join(', ')} will be discarded. ` : '';
+  const project = state?.project_dirty ? 'Unsaved project notes and slide targets will be discarded. ' : '';
+  setText('discard-detail', `${close ? 'Closing the presenter' : 'Opening another PDF or project'} will lose pending changes. ${notes}${project}Save Project first to keep them.`);
   const dialog = $('discard-dialog');
   dialog.returnValue = 'cancel';
   return new Promise(resolve => {
@@ -139,15 +147,16 @@ function confirmDiscard() {
   });
 }
 $('open').onclick = async () => {
-  if (opening || importing) return;
+  if (opening || importing || saving || savingProject || closing) return;
   opening = true;
+  updateImportControls();
   try {
-    if (drafts.size && !await confirmDiscard()) return;
+    if ((drafts.size || state?.project_dirty) && !await confirmDiscard()) return;
     report();
     await call('open_pdf');
     await refresh();
-  } catch (error) { report(error, 'Could not open PDF', () => $('open').click()); }
-  finally { opening = false; }
+  } catch (error) { report(error, 'Could not open PDF or project', () => $('open').click()); }
+  finally { opening = false; updateImportControls(); }
 };
 $('open-empty').onclick = () => $('open').click();
 $('previous').onclick = () => intent('previous');
@@ -169,14 +178,14 @@ for (const id of ['font', 'layout-font']) {
 }
 $('notes').oninput = () => { drafts.set(noteKey, $('notes').value); noteStatus('Unsaved draft'); fitNotes(); };
 async function saveNote(deckId, page, key, text) {
-  if (saving || importing || state.deck_id !== deckId) return;
+  if (saving || importing || savingProject || opening || closing || state.deck_id !== deckId) return;
   saving = true;
   updateImportControls();
   report();
   try {
     await call('save_note', { deckId, page, text });
     if (drafts.get(key) === text) drafts.delete(key);
-    if (noteKey === key && !drafts.has(key)) noteStatus('Saved');
+    if (noteKey === key && !drafts.has(key)) noteStatus(state.is_project ? 'Staged in project — Save Project to keep changes' : 'Saved');
     await refresh();
   } catch (error) {
     if (state.deck_id !== deckId) return;
@@ -188,8 +197,30 @@ async function saveNote(deckId, page, key, text) {
   } finally { saving = false; updateImportControls(); }
 }
 $('save-note').onclick = () => saveNote(state.deck_id, state.page, noteKey, $('notes').value);
+$('save-project').onclick = async () => {
+  if (!state?.page || savingProject || saving || importing || opening || closing) return;
+  const { deck_id: deckId, is_project: isProject } = state;
+  const savedDrafts = new Map([...drafts].filter(([key]) => key.startsWith(`${deckId}:`)));
+  const payload = Object.fromEntries([...savedDrafts].map(([key, text]) => [Number(key.split(':')[1]), text]));
+  savingProject = true;
+  updateImportControls();
+  setText('project-status', '');
+  report();
+  try {
+    if (!await call('save_project', { deckId, drafts: payload })) return;
+    if (state.deck_id === deckId) {
+      if (isProject) {
+        for (const [key, text] of savedDrafts) if (drafts.get(key) === text) drafts.delete(key);
+        noteStatus(drafts.has(noteKey) ? 'Unsaved draft' : 'Saved in project');
+      }
+      setText('project-status', isProject ? 'Project saved' : 'Project exported — source PDF notes unchanged');
+    }
+    await refresh();
+  } catch (error) { report(error, 'Project was not saved'); }
+  finally { savingProject = false; updateImportControls(); }
+};
 async function importSlideData(kind, label) {
-  if (!state?.page || opening || importing || (kind === 'notes' && saving)) return;
+  if (!state?.page || opening || closing || importing || savingProject || (kind === 'notes' && saving)) return;
   if (kind === 'notes' && drafts.size) return report('Save your unsaved notes before importing.', 'Notes were not imported');
   const { deck_id: deckId, page } = state;
   importing = true;
@@ -243,4 +274,14 @@ initLayoutEditor();
 const updateSlideTarget = initSlideTarget($('slide-target'), (data) => intent('set_slide_target', data), fmt);
 const updatePdfNavigation = initPdfNavigation({ call, jump: (page, deckId) => intent('jump', { page }, deckId) });
 subscribe(refresh).catch(report).then(refresh);
+subscribe(async () => {
+  if (closing || opening || saving || importing || savingProject || document.querySelector('dialog[open]')) return;
+  closing = true;
+  updateImportControls();
+  try {
+    if ((drafts.size || state?.project_dirty) && !await confirmDiscard(true)) return;
+    await call('exit_presenter');
+  } catch (error) { report(error, 'Could not close presenter'); }
+  finally { closing = false; updateImportControls(); }
+}, 'presentation-close-requested').catch(report);
 setInterval(refresh, 1000);

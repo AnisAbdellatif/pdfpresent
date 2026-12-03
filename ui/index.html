@@ -14,7 +14,9 @@
     <button id="audience-trigger" class="compact" type="button" data-mode="noslide" data-visibility="unknown" aria-haspopup="dialog" aria-expanded="false" aria-controls="audience-dialog" hidden>Audience: <span id="audience-compact">No slide</span></button>
     <button id="timer-trigger" class="compact" type="button" data-state="stopped" aria-haspopup="dialog" aria-expanded="false" aria-controls="timer-dialog">Timing: <span id="timer-compact">Stopped</span></button>
     <button id="layout-toggle" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="layout-editor">Layout</button>
-    <button id="open" class="primary" type="button">Open PDF <kbd id="open-shortcut">Ctrl+O</kbd></button>
+    <button id="save-project" type="button" disabled>Save Project…</button>
+    <span id="project-status" class="detail" role="status"></span>
+    <button id="open" class="primary" type="button">Open <kbd id="open-shortcut">Ctrl+O</kbd></button>
   </header>
 
   <section id="error-panel" aria-labelledby="error-title" hidden>
@@ -36,14 +38,14 @@
         <h2 id="audience-title">Audience sees</h2>
         <p class="status-line"><span id="output" class="state-chip" role="status">No slide</span> <span id="audience-window-status">Window status unavailable</span></p>
         <p id="audience-headline">No slide on screen</p>
-        <p id="audience-detail" class="detail">Open a PDF to start presenting.</p>
+        <p id="audience-detail" class="detail">Open a PDF or project to start presenting.</p>
       </div>
     </section>
     <section id="position-summary" aria-labelledby="position-title">
       <h2 id="position-title">You are here</h2>
       <div class="status-line"><p id="counter" class="readout">No deck</p><span id="page-label" class="state-chip"></span></div>
       <progress id="slide-progress" aria-label="Deck progress" value="0" max="1"></progress>
-      <p id="position-detail" class="detail">Open a PDF to begin</p>
+      <p id="position-detail" class="detail">Open a PDF or project to begin</p>
     </section>
     <section id="time-summary" data-state="stopped" aria-labelledby="time-title">
       <h2 id="time-title">Time left</h2>
@@ -104,9 +106,9 @@
     </dialog>
 
     <section id="empty-state" aria-labelledby="empty-title" hidden>
-      <h2 id="empty-title">Open a PDF to start presenting</h2>
-      <p>Choose a local PDF. The presentation works offline, and notes are stored beside the file.</p>
-      <button id="open-empty" class="primary" type="button">Open PDF</button>
+      <h2 id="empty-title">Open a PDF or project to start presenting</h2>
+      <p>Choose a local PDF or .pdfpresent project. Projects bundle the PDF, notes and slide targets for offline use.</p>
+      <button id="open-empty" class="primary" type="button">Open</button>
       <p class="detail">Password-protected PDFs are not supported.</p>
     </section>
     <div id="focus-rail"></div>
@@ -172,7 +174,7 @@
     </div>
     <div id="layout-custom" class="layout-section" hidden>
       <h3>Widgets</h3>
-      <p id="layout-hint" hidden>All widgets hidden. Open PDF, navigation, overview and audience controls remain available.</p>
+      <p id="layout-hint" hidden>All widgets hidden. Open, navigation, overview and audience controls remain available.</p>
       <div id="layout-rows"></div>
     </div>
     <div class="layout-section">
@@ -181,7 +183,7 @@
     </div>
     <details id="shortcut-settings" class="layout-section">
       <summary>Keyboard shortcuts</summary>
-      <p>Fixed keys (not editable): Arrow Left / Page Up for Previous, Arrow Right / Page Down / Space for Next, Home for First, End for Last, and Ctrl/Cmd+O to open a PDF.</p>
+      <p>Fixed keys (not editable): Arrow Left / Page Up for Previous, Arrow Right / Page Down / Space for Next, Home for First, End for Last, and Ctrl/Cmd+O to open a PDF or project.</p>
       <div class="controls">
         <label for="shortcut-previous">Previous</label><select id="shortcut-previous" data-action="previous"></select>
         <label for="shortcut-next">Next</label><select id="shortcut-next" data-action="next"></select>
@@ -196,10 +198,10 @@
   </dialog>
 
   <dialog id="discard-dialog" aria-labelledby="discard-title" aria-describedby="discard-detail">
-    <h2 id="discard-title">Discard unsaved notes?</h2>
-    <p id="discard-detail">Opening another PDF will discard unsaved drafts. Saved notes are not affected.</p>
+    <h2 id="discard-title">Discard pending changes?</h2>
+    <p id="discard-detail">Opening another PDF or project will discard pending changes.</p>
     <form method="dialog" class="controls">
-      <button class="destructive" type="submit" value="discard">Discard drafts and open</button>
+      <button id="discard-confirm" class="destructive" type="submit" value="discard">Discard changes and open</button>
       <button type="submit" value="cancel" autofocus>Cancel</button>
     </form>
   </dialog>
@@ -228,7 +230,7 @@
         <label>Slide target (seconds) <input type="number" min="1" max="86400" step="1" aria-describedby="slide-target-hint" disabled></label>
         <button type="submit" disabled>Save</button>
       </div>
-      <p id="slide-target-hint">Blank clears the target. Targets reset when you open a PDF.</p>
+      <p id="slide-target-hint">Blank clears the target. Use Save Project to keep targets with the deck.</p>
       <p id="slide-target-readout">No slide target</p>
     </form>
     <button id="import-targets" type="button" disabled>Import slide targets…</button>
