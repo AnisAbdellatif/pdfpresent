@@ -146,7 +146,7 @@ figure[data-widget] .frame { flex: 1; min-height: 0; aspect-ratio: auto; }
 #current-cue { align-self: start; margin-top: .35rem; }
 .panel-head { justify-content: flex-start; }
 .notes { display: flex; flex-direction: column; min-height: 0; }
-#notes { flex: 1; width: 100%; height: 0; min-height: 1.5rem; contain: size; resize: none; background: var(--base); padding: .35rem .5rem; margin-block: .35rem; font-size: var(--notes-font, 20px); }
+#notes { flex: 1; width: 100%; height: 0; min-height: 1.5rem; contain: size; resize: none; background: var(--base); padding: .6rem .75rem; margin-block: .35rem; font-size: var(--notes-font, 20px); line-height: 1.45; letter-spacing: .005em; white-space: pre-wrap; overflow-wrap: break-word; tab-size: 4; caret-color: var(--blue-line); }
 #notes.auto-fit { overflow: hidden; }
 .timing { overflow-wrap: anywhere; }
 [data-layout=custom] .timing dl { gap: .25rem; }
