@@ -5,6 +5,7 @@ import { fileShortcutLabel, initShortcuts } from './shortcuts.js';
 import { initSlideTarget } from './slide-target.js';
 import { initPdfNavigation } from './pdf-navigation.js';
 import { initNotesFit } from './notes-fit.js';
+import { initUpdates } from './updates.js';
 
 const $ = (id) => document.getElementById(id);
 const current = createImageSlot($('current'), report), next = createImageSlot($('next'), report);
@@ -291,6 +292,7 @@ window.addEventListener('keydown', (event) => {
   else void intent(action);
 });
 initLayoutEditor();
+initUpdates(call, document);
 const updateSlideTarget = initSlideTarget($('slide-target'), (data) => intent('set_slide_target', data), fmt);
 const updatePdfNavigation = initPdfNavigation({ call, jump: (page, deckId) => intent('jump', { page }, deckId) });
 subscribe(refresh).catch(report).then(refresh);

@@ -560,7 +560,10 @@ pub fn run(path: Option<PathBuf>, context: tauri::Context<tauri::Wry>) -> Result
             render_slide,
             get_outline,
             get_page_label,
-            audience_window
+            audience_window,
+            updater::get_update_channel,
+            updater::set_update_channel,
+            updater::check_for_updates
         ])
         .setup(move |app| {
             updater::check_on_start(app.handle().clone());

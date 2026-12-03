@@ -181,6 +181,15 @@
       <label class="font-control">Notes text size <input id="layout-font" type="range" min="12" max="48" value="20"><span id="layout-font-value">20 px</span></label>
       <span id="layout-live" role="status" aria-live="polite"></span>
     </div>
+    <div id="update-settings" class="layout-section" role="group" aria-labelledby="update-title">
+      <h3 id="update-title">Updates</h3>
+      <div class="controls">
+        <button type="button" data-channel="stable" aria-pressed="false">Stable</button>
+        <button type="button" data-channel="beta" aria-pressed="false">Beta</button>
+        <button id="update-check" type="button">Check for updates</button>
+        <span id="update-status" role="status" aria-live="polite"></span>
+      </div>
+    </div>
     <details id="shortcut-settings" class="layout-section">
       <summary>Keyboard shortcuts</summary>
       <p>Settings apply on this device. Choose None to disable a shortcut. Arrow keys, Page Up / Down, Space, Home and End still work for clickers.</p>
