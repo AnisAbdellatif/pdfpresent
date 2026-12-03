@@ -458,6 +458,7 @@ async fn render_slide(
     host: tauri::State<'_, Shared>,
     deck_id: u32,
     page: u32,
+    max_side: Option<u32>,
 ) -> Result<tauri::ipc::Response, String> {
     let host = host.inner().clone();
     let label = window.label().to_string();
@@ -466,9 +467,11 @@ async fn render_slide(
         authorize_render(&label, deck_id, page, &session.audience())?;
         session.document(deck_id)?
     };
-    let png = tauri::async_runtime::spawn_blocking(move || document.render_png(page))
-        .await
-        .map_err(|error| error.to_string())??;
+    let png = tauri::async_runtime::spawn_blocking(move || {
+        document.render_png_sized(page, max_side.unwrap_or(1920))
+    })
+    .await
+    .map_err(|error| error.to_string())??;
     {
         let session = host.session.lock().map_err(|_| "Session lock failed.")?;
         session.document(deck_id)?;

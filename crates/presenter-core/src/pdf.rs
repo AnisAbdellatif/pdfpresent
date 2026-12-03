@@ -108,6 +108,14 @@ impl PdfDocument {
     }
 
     pub fn render_png(&self, page: u32) -> Result<Vec<u8>, String> {
+        self.render_png_sized(page, FULL_RENDER_SIDE)
+    }
+
+    /// Renders with the longest page side scaled to `max_side` pixels.
+    pub fn render_png_sized(&self, page: u32, max_side: u32) -> Result<Vec<u8>, String> {
+        if !(16..=FULL_RENDER_SIDE).contains(&max_side) {
+            return Err("Render size is out of range".into());
+        }
         if !(1..=self.pages).contains(&page) {
             return Err("Page is outside the document".into());
         }
@@ -124,7 +132,7 @@ impl PdfDocument {
             .pages()
             .get(index)
             .map_err(|e| format!("Cannot load PDF page: {e}"))?;
-        let (width, height) = render_size(page.width().value, page.height().value)?;
+        let (width, height) = render_size(page.width().value, page.height().value, max_side)?;
         let bitmap = page
             .render_with_config(
                 &PdfRenderConfig::new()
@@ -264,11 +272,13 @@ fn open_reader(path: &Path) -> Result<File, String> {
     Ok(reader)
 }
 
-fn render_size(width: f32, height: f32) -> Result<(i32, i32), String> {
+const FULL_RENDER_SIDE: u32 = 1920;
+
+fn render_size(width: f32, height: f32, max_side: u32) -> Result<(i32, i32), String> {
     if !width.is_finite() || !height.is_finite() || width <= 0.0 || height <= 0.0 {
         return Err("PDF page has invalid dimensions".into());
     }
-    let scale = 1920.0 / f64::from(width.max(height));
+    let scale = f64::from(max_side) / f64::from(width.max(height));
     Ok((
         (f64::from(width) * scale).round().max(1.0) as i32,
         (f64::from(height) * scale).round().max(1.0) as i32,
@@ -301,12 +311,13 @@ mod tests {
             (1.0, 1.0, (1920, 1920)),
             (1.0, 1_000_000.0, (1, 1920)),
         ] {
-            assert_eq!(render_size(width, height).unwrap(), expected);
+            assert_eq!(render_size(width, height, 1920).unwrap(), expected);
         }
         for invalid in [0.0, -1.0, f32::NAN, f32::INFINITY] {
-            assert!(render_size(invalid, 100.0).is_err());
-            assert!(render_size(100.0, invalid).is_err());
+            assert!(render_size(invalid, 100.0, 1920).is_err());
+            assert!(render_size(100.0, invalid, 1920).is_err());
         }
+        assert_eq!(render_size(1600.0, 900.0, 480).unwrap(), (480, 270));
     }
 
     #[test]
@@ -424,6 +435,15 @@ mod tests {
             assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"));
             let image = image::load_from_memory_with_format(&png, image::ImageFormat::Png).unwrap();
             assert_eq!(image.width().max(image.height()), 1920);
+        }
+        let thumb = image::load_from_memory_with_format(
+            &document.render_png_sized(1, 480).unwrap(),
+            image::ImageFormat::Png,
+        )
+        .unwrap();
+        assert_eq!(thumb.width().max(thumb.height()), 480);
+        for side in [0, 15, 1921] {
+            assert!(document.render_png_sized(1, side).is_err());
         }
         let mut session = crate::Session::default();
         session.open(document, std::time::Instant::now()).unwrap();

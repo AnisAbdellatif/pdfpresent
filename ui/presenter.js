@@ -126,7 +126,7 @@ function renderOverview() {
     button.append(frame, `Slide ${page}`, badge);
     button.onclick = () => intent('jump', { page });
     $('thumbnails').append(button);
-    const slot = createImageSlot(img, report);
+    const slot = createImageSlot(img, report, 640);
     slots.set(button, slot);
     thumbnails.push(slot);
     thumbObserver.observe(button);
