@@ -119,6 +119,7 @@ function renderOverview() {
       void (isIntersecting ? slot(state.deck_id, Number(target.dataset.page)) : slot(null, null));
     }
   }, { root: $('thumbnails'), rootMargin: '50% 0px' });
+  const deckId = state.deck_id;
   for (let page = 1; page <= state.page_count; page++) {
     const button = document.createElement('button'), img = document.createElement('img');
     button.type = 'button'; button.dataset.page = page;
@@ -127,7 +128,7 @@ function renderOverview() {
     frame.className = 'thumbnail-frame'; frame.append(img);
     badge.className = 'thumbnail-current'; badge.textContent = 'Current';
     button.append(frame, `Slide ${page}`, badge);
-    button.onclick = () => intent('jump', { page });
+    button.onclick = () => intent('jump', { page }, deckId);
     $('thumbnails').append(button);
     const slot = createImageSlot(img, report, 640);
     slots.set(button, slot);
@@ -170,7 +171,7 @@ $('next-button').onclick = () => intent('next');
 // The field always shows the current slide; a typed number jumps on Enter or blur, anything else snaps back.
 $('jump').onchange = async () => {
   const page = $('jump').valueAsNumber;
-  if (Number.isInteger(page) && page >= 1 && page <= state?.page_count && page !== state.page) await intent('jump', { page });
+  if (Number.isInteger(page) && page >= 1 && page <= state?.page_count && page !== state.page) await intent('jump', { page }, state.deck_id);
   $('jump').value = state?.page ?? '';
 };
 $('jump').onkeydown = (e) => {
@@ -182,7 +183,7 @@ for (const [id, mode] of [['live', 'live'], ['freeze', 'frozen'], ['blank', 'bla
   $(id).onclick = () => intent('set_output_mode', { mode }, state?.deck_id ?? undefined);
 }
 // First and Last are not backend intents: they are jumps to the ends of the deck.
-const jumpToEnd = (action) => intent('jump', { page: action === 'first' ? 1 : state.page_count });
+const jumpToEnd = (action) => intent('jump', { page: action === 'first' ? 1 : state.page_count }, state.deck_id);
 for (const b of document.querySelectorAll('[data-intent]')) b.onclick = () => ['first', 'last'].includes(b.dataset.intent) ? jumpToEnd(b.dataset.intent) : intent(b.dataset.intent);
 for (const b of document.querySelectorAll('[data-window]')) b.onclick = async () => {
   const show = b.dataset.window === 'show_black' || (b.dataset.window === 'toggle' && state?.audience_visible === false);
@@ -310,7 +311,8 @@ window.addEventListener('keydown', (event) => {
     if (!event.repeat && !button.disabled) button.click();
     return;
   }
-  if (!state?.page || Object.hasOwn(fileButtons, action) ||
+  const audienceOnly = ['audience_toggle', 'audience_fullscreen', 'audience_swap'].includes(action) && $(presentationButtons[action]) && !$(presentationButtons[action]).disabled;
+  if ((!state?.page && !audienceOnly) || Object.hasOwn(fileButtons, action) || opening || closing ||
       event.target.closest?.('input, textarea, select, [contenteditable], .menu[open], #layout-editor, #layout-toggle, #shortcut-settings') ||
       (event.key === ' ' && event.target.closest?.('button, summary'))) return;
   event.preventDefault();

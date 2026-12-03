@@ -20,7 +20,8 @@ export function initSlideTarget(form, submit, fmt) {
     try { await submit({ deck_id, page, seconds }); }
     finally {
       pending.delete(saving);
-      if (key === saving) updateControls();
+      // A dropped or failed save reverts the field; a saved one was already re-synced by the refresh.
+      if (key === saving) { input.value = state?.slide_target_seconds ?? ''; updateControls(); }
     }
   };
 

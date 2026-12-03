@@ -44,9 +44,12 @@ test('defaults are fresh; corrupt, duplicate, built-in or reserved maps fall bac
   assert.deepEqual(normalizeShortcuts({ ...first, extra: true }), first);
   assert.deepEqual(normalizeShortcuts({ ...defaults, next: 'n', toggle_blank: 'b', toggle_freeze: 'f' }), { ...defaults, next: 'N' });
   assert.deepEqual(normalizeShortcuts({ ...defaults, next: 'Ctrl+Shift+N' }), { ...defaults, next: 'Ctrl+Shift+N' });
-  for (const next of ['B', 'Shift+Ctrl+N', 'Ctrl+', 'Ctrl', 'ArrowLeft', 'Space', 'Escape', 'a b', 1, null]) {
+  for (const next of ['Shift+Ctrl+N', 'Ctrl+', 'Ctrl', 'ArrowLeft', 'Space', 'Escape', 'a b', 1, null]) {
     assert.deepEqual(normalizeShortcuts({ ...first, next }), defaults, String(next));
   }
+  // One bad stored value resets only its own action; a duplicate falls back to that action's default.
+  assert.deepEqual(normalizeShortcuts({ ...first, next: 'N', toggle_blank: 'N', toggle_freeze: 7 }), { ...defaults, next: 'N', toggle_blank: 'B' });
+  assert.deepEqual(normalizeShortcuts({ ...defaults, next: 'B' }), { ...defaults, next: 'B', toggle_blank: '' });
   for (const invalid of [null, [], {}, Object.create(first)]) assert.deepEqual(normalizeShortcuts(invalid), defaults);
   for (const stored of [undefined, '{oops']) assert.equal(settings(memory({ [SHORTCUTS_KEY]: stored })).lookup(ev('b')), 'toggle_blank');
 });
@@ -135,27 +138,28 @@ test('unavailable storage and throwing localStorage getter leave edits and reset
   }
 });
 
-function loadedPresenter() {
-  const settingsUi = settings(memory({ [SHORTCUTS_KEY]: JSON.stringify({ ...defaults, next: 'N', first: '1', last: '9', toggle_blank: 'X', toggle_freeze: 'Ctrl+Y' }) }));
-  const elements = new Map([['shortcut-settings', settingsUi.root]]), calls = [];
+function loadedPresenter({ deck = { deck_id: 1, page: 2, page_count: 9, time_status: 'normal' }, extra = {}, bindings = { next: 'N', first: '1', last: '9', toggle_blank: 'X', toggle_freeze: 'Ctrl+Y' }, elements: preset = {} } = {}) {
+  const settingsUi = settings(memory({ [SHORTCUTS_KEY]: JSON.stringify({ ...defaults, ...bindings }) }));
+  const elements = new Map([['shortcut-settings', settingsUi.root], ...Object.entries(preset)]), calls = [], decks = [];
   let keydown, refresh;
-  vm.runInNewContext(presenterSource, {
+  const ctx = vm.createContext({
     navigator: { platform: 'Linux' },
-    document: { getElementById(id) {
+    document: { createElement: () => ({ style: {}, dataset: {}, setAttribute() {}, append() {}, querySelector: () => ({}) }), getElementById(id) {
       if (!elements.has(id)) elements.set(id, { style: {}, dataset: {}, setAttribute() {}, addEventListener() {} });
       return elements.get(id);
     }, querySelectorAll: () => [] },
     window: { addEventListener(name, handler) { if (name === 'keydown') keydown = handler; } },
-    call: async (name, args) => { if (name === 'dispatch') calls.push({ ...args.intent }); },
+    call: async (name, args) => { if (name === 'dispatch') { calls.push({ ...args.intent }); decks.push(args.deckId); } },
     subscribe: async () => {}, createImageSlot: () => () => {},
     createRefresh(_, render) {
-      return refresh = async () => render({ deck_id: 1, page: 2, page_count: 9, time_status: 'normal' });
+      return refresh = async () => render(deck);
     },
     initShortcuts(root) { assert.equal(root, settingsUi.root); return settingsUi.lookup; },
     initLayoutEditor() {}, initUpdates() {}, initNotesFit: () => () => {}, initTimingWarnings() {}, dialogControls: () => ({}), setText() {}, fmt() {}, renderStatus() {}, renderDisplays() {},
-    initSlideTarget: () => () => {}, initPdfNavigation: () => () => {}, setInterval() {},
+    initSlideTarget: () => () => {}, initPdfNavigation: () => () => {}, setInterval() {}, ...extra,
   });
-  return { calls, refresh, key(key, { focused, ...options } = {}) {
+  vm.runInContext(presenterSource, ctx);
+  return { ctx, calls, decks, elements, refresh, key(key, { focused, ...options } = {}) {
     let prevented = 0;
     keydown({ ...ev(key, options), key, target: { closest: selector => selector.split(', ').includes(focused) },
       preventDefault() { prevented++; } });
@@ -190,4 +194,55 @@ test('presenter consumes matches once and repeats navigation, not remapped toggl
     { type: 'toggle_blank' }, { type: 'toggle_freeze' }, { type: 'next' }, { type: 'next' },
     { type: 'jump', page: 1 }, { type: 'jump', page: 9 }, { type: 'previous' }, { type: 'next' },
   ]);
+});
+
+test('non-Latin layouts: physical letter key names the combo', () => {
+  assert.equal(comboFromEvent({ key: 'и', code: 'KeyB' }), 'B');
+  assert.equal(comboFromEvent({ key: 'щ', code: 'KeyO', ctrlKey: true }), 'Ctrl+O');
+  assert.equal(comboFromEvent({ key: 'b', code: 'KeyB' }), 'B');
+  assert.equal(settings(memory()).lookup(ev('и', { code: 'KeyB' })), 'toggle_blank');
+});
+
+test('jumps carry the deck id: shortcuts, Go-to field, overview thumbnails', async () => {
+  const jump = { valueAsNumber: 5, value: '', blur() {} }, thumbs = [];
+  const overview = { open: true, addEventListener() {}, setAttribute() {} };
+  const thumbnails = { children: [], append: b => thumbs.push(b), replaceChildren() {}, querySelector: () => null, addEventListener() {} };
+  const ui = loadedPresenter({ elements: { jump, overview, thumbnails }, extra: { IntersectionObserver: class { observe() {} disconnect() {} } } });
+  await ui.refresh();
+  overview.open = false; // shortcuts are inert while the overview is open
+  assert.equal(ui.key('1'), 1);
+  overview.open = true;
+  await jump.onchange();
+  thumbs[2].onclick();
+  await new Promise(setImmediate);
+  assert.deepEqual(ui.calls.map(c => c.page), [1, 5, 3]);
+  assert.deepEqual(ui.decks, [1, 1, 1]);
+});
+
+test('presentation shortcuts are ignored while opening or closing; file shortcuts are not', async () => {
+  const open = { disabled: false, clicks: 0, click() { this.clicks++; } };
+  const ui = loadedPresenter({ elements: { open }, bindings: { next: 'N', open: 'Ctrl+O' } });
+  await ui.refresh();
+  for (const flag of ['opening', 'closing']) {
+    vm.runInContext(`${flag} = true`, ui.ctx);
+    assert.equal(ui.key('n'), 0, flag);
+    assert.equal(ui.key('o', { ctrlKey: true }), 1, flag);
+    vm.runInContext(`${flag} = false`, ui.ctx);
+  }
+  assert.deepEqual(ui.calls, []);
+  assert.equal(open.clicks, 2);
+  assert.equal(ui.key('n'), 1);
+});
+
+test('with no deck loaded a bound audience shortcut clicks its button', async () => {
+  const mk = () => ({ disabled: false, clicks: 0, style: {}, dataset: {}, setAttribute() {}, addEventListener() {}, click() { this.clicks++; } });
+  const toggle = mk(), swap = Object.assign(mk(), { disabled: true });
+  const ui = loadedPresenter({ deck: { deck_id: null, page: null, page_count: 0, time_status: 'normal' },
+    bindings: { audience_toggle: 'A', audience_swap: 'S' }, elements: { 'audience-toggle': toggle, 'audience-swap': swap } });
+  await ui.refresh();
+  assert.equal(ui.key('a'), 1);
+  assert.equal(toggle.clicks, 1);
+  assert.equal(ui.key('s'), 0);
+  assert.equal(swap.clicks, 0);
+  assert.equal(ui.key('x'), 0);
 });

@@ -119,3 +119,16 @@ test('slide target readout distinguishes unset, left, reached and overdue withou
     assert.equal(ui.writes, writes);
   }
 });
+
+test('slide target field reverts when a save is dropped, and keeps a saved value', async () => {
+  const dropped = harness();
+  dropped.update(page(2, 30));
+  dropped.input.value = '45';
+  await dropped.submit();
+  assert.equal(dropped.input.value, 30);
+  const saved = harness((data) => saved.update(page(2, data.seconds)));
+  saved.update(page(2, 30));
+  saved.input.value = '45';
+  await saved.submit();
+  assert.equal(saved.input.value, 45);
+});
