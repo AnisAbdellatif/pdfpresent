@@ -1,4 +1,5 @@
 import { defaultLayout, normalizeLayout, loadLayout, saveLayout, isDefaultLayout } from './layout.js';
+import { PRESET_PLACEMENT } from './layout-presets.js';
 
 const NAMES = { current: 'Current slide', next: 'Next slide', notes: 'Speaker notes', timing: 'Timing' };
 const WIDTHS = [[1, '1/4'], [2, '1/2'], [3, '3/4'], [4, 'Full']];
@@ -38,7 +39,10 @@ const options = (list) => list.map(([v, t]) => `<option value="${v}">${t}</optio
 export function initLayoutEditor() {
   const $ = (id) => document.getElementById(id);
   const workspace = $('workspace'), panel = $('layout-editor'), trigger = $('layout-toggle'), list = $('layout-rows');
-  const nodes = { rail: $('focus-rail') };
+  const nodes = {
+    rail: $('focus-rail'), audience: $('audience-summary'),
+    position: $('position-summary'), time: $('time-summary'),
+  };
   for (const id in NAMES) nodes[id] = workspace.querySelector(`[data-widget="${id}"]`);
   const audienceControls = $('audience-controls');
   let layout = loadLayout();
@@ -109,22 +113,15 @@ export function initLayoutEditor() {
       button.setAttribute('aria-haspopup', 'dialog');
       button.setAttribute('aria-expanded', $('audience-dialog').open);
     }
-    const audienceSummary = $('audience-summary');
-    const audienceParent = !focus ? $('nav-audience-slot') : nodes.rail;
-    const summaryParent = focus ? audienceParent : $('status-band');
-    if (audienceSummary.parentElement !== summaryParent) summaryParent.prepend(audienceSummary);
     // Black/freeze stay in the shared top bar in every layout.
     if (audienceControls.parentElement !== $('nav-audience-slot')) $('nav-audience-slot').append(audienceControls);
-    if (focus) {
-      const pinned = [nodes.current, nodes.next, nodes.timing];
-      pinned.push(audienceSummary);
-      place(nodes.rail, pinned);
-      place(workspace, [nodes.rail, nodes.notes]);
-    } else if (custom) {
-      place(workspace, [...layout.map(l => nodes[l.id]), nodes.rail]);
-    } else {
-      if (nodes.timing.parentElement !== $('status-band')) $('status-band').append(nodes.timing);
-      place(workspace, [nodes.current, nodes.next, nodes.notes, nodes.rail]);
+    const placement = custom ? {
+      'status-band': ['audience', 'position', 'time'],
+      workspace: [...layout.map(l => l.id), 'rail'],
+      'focus-rail': [],
+    } : PRESET_PLACEMENT[preset];
+    for (const id of ['focus-rail', 'workspace', 'status-band']) {
+      place($(id), placement[id].map(key => nodes[key]));
     }
     $('layout-custom').hidden = !custom;
     $('layout-placement').hidden = true;

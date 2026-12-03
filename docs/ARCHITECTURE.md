@@ -6,6 +6,8 @@
 - `src-tauri`: `pdfpresent` binary, command authorization and mapping, native dialog, windows/monitors, updates, CLI. The opt-in `desktop` feature builds Tauri v2. Without it, `--check <file.pdf>` exercises the same PDF and session path without a display or WebKit. Desktop uses only local bundled assets; no shell plugin or broad file/asset access.
 - `ui`: static HTML/CSS/ES modules, no frontend build chain. Reacts to state, requests images on demand, sends intents, and formats the numbers and local wall clock. The presenter stores validated widget layout preferences in versioned localStorage, independent of the deck and audience. Does not advance slides, determine timer state, read files, or store notes.
 
+Layout contributors: `ui/layout-presets.js` defines ordered node placement for the built-in Standard and Notes focus presets; `ui/presenter-layouts.css` controls their visual geometry. Custom widget order, visibility, and size remain local preferences handled by `ui/layout.js` and `ui/layout-editor.js`.
+
 ## Core contract
 
 ```rust
