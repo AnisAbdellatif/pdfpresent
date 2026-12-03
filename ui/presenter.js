@@ -4,6 +4,7 @@ import { fmt, initTimingWarnings, renderStatus, setText } from './presenter-stat
 import { initShortcuts } from './shortcuts.js';
 import { initSlideTarget } from './slide-target.js';
 import { initPdfNavigation } from './pdf-navigation.js';
+import { initNotesFit } from './notes-fit.js';
 
 const $ = (id) => document.getElementById(id);
 const current = createImageSlot($('current'), report), next = createImageSlot($('next'), report);
@@ -32,6 +33,7 @@ function noteStatus(text) {
   $('note-status').dataset.state = text === 'Unsaved draft' ? 'dirty' : text === 'Saved' ? 'saved' : 'empty';
 }
 
+const fitNotes = initNotesFit($('notes'), $('notes-auto-fit'), [$('font'), $('layout-font')], $('notes-max-font'));
 const timingWarnings = initTimingWarnings(() => { if (state) renderStatus(state, audienceImage, timingWarnings); });
 const refresh = createRefresh(() => call('get_state'), (s) => {
   const deckChanged = state?.deck_id !== s.deck_id, pageChanged = state?.page !== s.page;
@@ -50,6 +52,7 @@ const refresh = createRefresh(() => call('get_state'), (s) => {
   $('next-button').disabled = s.next_page == null;
   $('back').disabled = !s.can_go_back;
   updateImportControls();
+  $('timer-auto-start').checked = s.timer_auto_start;
   if (deckChanged || pageChanged) {
     const count = s.page == null ? 'No deck' : `${s.page} / ${s.page_count}`;
     setText('counter', count);
@@ -81,8 +84,9 @@ const refresh = createRefresh(() => call('get_state'), (s) => {
       $(id).value = s.notes_font_px;
       setText(`${id}-value`, `${s.notes_font_px} px`);
     }
-    $('notes').style.fontSize = `${s.notes_font_px}px`;
+    $('notes').style?.setProperty('--notes-font', `${s.notes_font_px}px`);
   }
+  if (deckChanged || pageChanged || noteChanged) fitNotes();
   updatePdfNavigation(s);
 });
 async function intent(type, extra = {}, deckId) {
@@ -157,12 +161,13 @@ for (const b of document.querySelectorAll('[data-window]')) b.onclick = async ()
 };
 $('pause').onclick = () => intent('toggle_timer');
 $('reset').onclick = () => intent('reset_timer');
+$('timer-auto-start').onchange = () => intent('set_timer_auto_start', { enabled: $('timer-auto-start').checked });
 $('duration').onchange = () => { if ($('duration').reportValidity() && $('duration').value) void intent('set_target', { seconds: $('duration').valueAsNumber * 60 }); };
 for (const id of ['font', 'layout-font']) {
   $(id).oninput = () => setText(`${id}-value`, `${$(id).value} px`);
   $(id).onchange = () => intent('set_notes_font', { pixels: $(id).valueAsNumber });
 }
-$('notes').oninput = () => { drafts.set(noteKey, $('notes').value); noteStatus('Unsaved draft'); };
+$('notes').oninput = () => { drafts.set(noteKey, $('notes').value); noteStatus('Unsaved draft'); fitNotes(); };
 async function saveNote(deckId, page, key, text) {
   if (saving || importing || state.deck_id !== deckId) return;
   saving = true;
@@ -237,7 +242,5 @@ window.addEventListener('keydown', (event) => {
 initLayoutEditor();
 const updateSlideTarget = initSlideTarget($('slide-target'), (data) => intent('set_slide_target', data), fmt);
 const updatePdfNavigation = initPdfNavigation({ call, jump: (page, deckId) => intent('jump', { page }, deckId) });
-function clock() { $('clock').textContent = new Date().toLocaleTimeString(); }
-clock();
 subscribe(refresh).catch(report).then(refresh);
-setInterval(() => { clock(); void refresh(); }, 1000);
+setInterval(refresh, 1000);

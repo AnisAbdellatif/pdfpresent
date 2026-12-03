@@ -106,7 +106,9 @@ figure[data-height=tall] .frame { height: min(62vh, 800px); }
 .panel-head .font-control { margin-inline-start: auto; }
 .font-control { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; }
 .font-control span { min-width: 3em; }
-textarea { display: block; width: 100%; min-height: 7rem; resize: vertical; background: var(--base); padding: .75rem; margin-block: .65rem; font-size: 20px; }
+/* Size the six rows from the manual font, not the fitted font. */
+textarea { display: block; width: 100%; height: calc(var(--notes-font, 20px) * 8.7 + 1.5rem + 2px); min-height: 7rem; resize: vertical; background: var(--base); padding: .75rem; margin-block: .65rem; font-size: var(--notes-font, 20px); }
+textarea.auto-fit { overflow: hidden; }
 .notes[data-height=short] textarea { height: 5rem; min-height: 0; }
 .notes[data-height=tall] textarea { height: min(50vh, 28rem); }
 .timing { overflow-wrap: anywhere; }
@@ -138,8 +140,23 @@ dd { margin: 0; font-size: 1.125rem; font-weight: 650; }
 #focus-rail > :is(.current, .next, .timing) { grid-column: auto; }
 #focus-rail .current .frame { height: auto; }
 [data-layout=focus] .notes { display: flex; flex-direction: column; grid-column: auto; min-height: clamp(26rem, 74vh, 60rem); }
-[data-layout=focus] .notes textarea { flex: 1; min-height: 14rem; font-size: 20px; }
+[data-layout=focus] .notes textarea { flex: 1; min-height: 14rem; }
 [data-layout=focus] nav { position: sticky; bottom: 0; z-index: 1; }
+[data-layout=focus]:has(#notes.auto-fit) { display: flex; flex-direction: column; height: 100dvh; }
+[data-layout=focus]:has(#notes.auto-fit) > main {
+  flex: 1; min-height: 0; align-content: stretch;
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+[data-layout=focus]:has(#notes.auto-fit) main:has(#empty-state:not([hidden])) { grid-template-rows: auto minmax(0, 1fr) auto; }
+[data-layout=focus]:has(#notes.auto-fit) #focus-rail { min-height: 0; overflow: auto; }
+[data-layout=focus]:has(#notes.auto-fit) .notes { min-height: 0; }
+[data-layout=focus] #notes.auto-fit { min-height: 0; resize: none; }
+[data-layout=focus]:has(#notes.auto-fit) nav { position: static; }
+@media (max-width: 39rem) {
+  [data-layout=focus]:has(#notes.auto-fit) #focus-rail { max-height: 25dvh; }
+  [data-layout=focus]:has(#notes.auto-fit) > main { grid-template-rows: auto minmax(0, 1fr) auto; }
+  [data-layout=focus]:has(#notes.auto-fit) main:has(#empty-state:not([hidden])) { grid-template-rows: auto auto minmax(0, 1fr) auto; }
+}
 [data-layout=focus] #nav-title, #audience-dialog-slot h2 { display: none; }
 
 dialog { width: min(48rem, calc(100% - 2 * var(--gutter))); max-height: calc(100dvh - 2 * var(--gap)); padding: var(--gutter); border: 1px solid var(--edge); border-radius: .875rem; background: var(--panel); color: var(--ink); }

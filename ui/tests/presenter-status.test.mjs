@@ -63,14 +63,16 @@ test('timing warnings persist independently and color exact pacing boundaries', 
     talk.onchange();
     assert.equal(changed, 1);
     assert.deepEqual(initTimingWarnings(() => {}), { talk: 20, slide: 50 });
-    for (const [talkLeft, slideLeft, expected] of [[241, 11, 'on-track'], [240, 10, 'low'], [0, 0, 'low'], [-1, -1, 'over']]) {
+    for (const [talkLeft, slideLeft, expected, countdown] of [[241, 11, 'on-track', '00:11'], [240, 10, 'low', '00:10'], [0, 0, 'low', '00:00'], [-1, -1, 'over', '−00:01']]) {
       renderStatus({ ...state, remaining_seconds: talkLeft, slide_target_seconds: 20, slide_target_remaining_seconds: slideLeft }, () => {}, warnings);
       assert.equal(element('elapsed').dataset.pace, expected);
       assert.equal(element('slide-time').dataset.pace, expected);
+      assert.equal(element('slide-remaining').textContent, countdown);
     }
     assert.equal(element('slide-time-pace').textContent, 'Over target');
     renderStatus(state, () => {}, warnings);
     assert.equal(element('slide-time-pace').textContent, '');
+    assert.equal(element('slide-remaining').textContent, '—');
   } finally {
     if (storage) Object.defineProperty(globalThis, 'localStorage', storage);
     else delete globalThis.localStorage;
