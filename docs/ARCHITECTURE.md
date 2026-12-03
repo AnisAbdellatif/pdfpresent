@@ -1,0 +1,64 @@
+# PDF Presenter Next — POC architecture
+
+## Scope and dependencies
+
+- `crates/presenter-core`: local PDF inspection/rasterization, notes files, presentation state and timing. Depends on Rust std, `serde`/`serde_json`, `tempfile` for atomic notes, and the system Poppler CLI (`pdfinfo`, `pdftoppm`). No Tauri or window types. Offline: no PDF bytes, notes, or timings leave the machine.
+- `src-tauri`: `pdf-presenter-next` binary, command authorization and mapping, native dialog, windows/monitors, updates, CLI. The opt-in `desktop` feature builds Tauri v2. Without it, `--check <file.pdf>` exercises the same PDF and session path without a display or WebKit. Desktop uses only local bundled assets; no shell plugin or broad file/asset access.
+- `ui`: static HTML/CSS/ES modules, no frontend build chain. Reacts to state, requests images on demand, sends intents, and formats the numbers and local wall clock. Does not advance slides, determine timer state, read files, or store notes.
+
+## Core contract
+
+```rust
+// pdf.rs
+#[derive(Clone, Debug)]
+pub struct PdfDocument { /* canonical path and validated positive page count */ }
+impl PdfDocument {
+    pub fn open(path: &Path) -> Result<Self, String>;
+    pub fn path(&self) -> &Path;
+    pub fn pages(&self) -> u32;
+    pub fn render_png(&self, page: u32) -> Result<Vec<u8>, String>;
+}
+
+// session.rs; notes.rs remains internal
+#[derive(Default)] pub struct Session { /* deck, navigation, output, notes, timer */ }
+#[derive(Clone, Copy, Deserialize)] // #[serde(tag = "type", rename_all = "snake_case")]
+pub enum Intent {
+    Next, Previous, Back, Jump { page: u32 }, ToggleBlank, ToggleFreeze,
+    ToggleTimer, ResetTimer, SetTarget { seconds: u32 },
+    SetNotesFont { pixels: u32 },
+}
+impl Session {
+    pub fn open(&mut self, document: PdfDocument, now: Instant) -> Result<(), String>;
+    pub fn apply(&mut self, intent: Intent, now: Instant) -> Result<(), String>;
+    pub fn save_note(&mut self, deck_id: u32, page: u32, text: String) -> Result<(), String>;
+    pub fn presenter(&self, now: Instant) -> PresenterState;
+    pub fn audience(&self) -> AudienceState;
+    pub fn document(&self, deck_id: u32) -> Result<PdfDocument, String>;
+}
+```
+
+Root exports `PdfDocument`, `Session`, `Intent`, `PresenterState`, `AudienceState`. State structs implement `Clone, Debug, Serialize`; snake_case, public fields, as described below. `now: Instant` supports deterministic tests. Page numbers are 1-based. Next/previous clamp, jump validates, and back exchanges current and last visited. Start elapsed on first real forward move (including a forward jump); pause/resume via `ToggleTimer`; reset clears elapsed, slide timer, and leaves timer stopped/armed. Slide elapsed counts active time spent on the current slide since arrival, reset at navigation. Session settings survive opening another deck but not restart. Defaults: target 20 minutes, font 20 px; allow 60–86,400 sec and 12–48 px. `remaining_seconds` is signed; `time_status` is `normal`, `low` (remaining <= 60 s but >= 0), or `over`. Freeze captures the public page while private navigation continues; black overrides freeze. Opening another deck preserves black, clears freeze/history/timing, starts on page 1, and assigns a new deck ID. Failed deck or notes open leaves prior state intact.
+
+`pdf.rs` uses direct subprocess argv, never shell strings, and `LC_ALL=C` for page metadata. Open only regular files; check status and parse the `Pages:` field; page rendering checks bounds and PNG signature. Use `pdftoppm -f N -l N -singlefile -scale-to 1920 -png` with no output root (stdout). Probe page 1 before committing an open in the app. No renderer cache or document reload yet. Run Popup/renderer work off the UI thread, not under the session lock; stale renders must not replace a newer image.
+
+`notes.rs` reads/writes `<original filename>.presenter.json` alongside the PDF. JSON object maps page numbers to strings, missing file is empty. Limit notes to 32 KiB per page and sidecar to 4 MiB; only read regular sidecar files; existing malformed or oversized sidecar is reported, not overwritten. Save via same-directory temp + atomic persist; only update in-memory note after success. No changes to the PDF. The editor explicitly saves by deck/page to avoid targeting another slide or document after navigation. A plain-text note is never interpreted as HTML.
+
+## Desktop IPC
+
+Tauri window labels: `presenter` (initial visible window, `index.html`), `audience` (created hidden on startup, `audience.html`). Native window operations belong to host. On show, audience takes the first monitor distinct from presenter if available; otherwise make it windowed on the same display. Focus presenter after show; toolbar actions hide/show, toggle audience fullscreen, and swap the two monitors (error on one monitor). Closing audience hides it; closing presenter exits. Presenter/window errors appear only in console. Use local Tauri global API with minimal per-window capabilities (`core:event:allow-listen`, `core:event:allow-unlisten`); authorize commands by the invoking window label. Never broadcast presenter state.
+
+- `get_state()` → audience or presenter state by caller label. `presentation-changed` carries no state, targeted to both labels; each fetches its own latest state. UI coalesces overlapping refreshes, polls presenter state each second for timer updates, and refreshes audience only on event/startup.
+- `open_pdf()` → `null` on success or cancel; native picker, core validation and open. `dispatch({intent})` → `null`; JSON follows the enum. `save_note({deckId,page,text})` → `null`. These three are presenter-only, emit updates after success.
+- `render_slide({deckId,page})` → raw PNG (`tauri::ipc::Response`, frontend gets `ArrayBuffer` or typed bytes). Presenter may request any valid page in current deck. Audience may request only its currently visible page, never when black. UI makes a PNG Blob URL per slot and revokes it on replacement; clear immediately on black, deck change, or outdated request. Do not fetch a black frame.
+- `audience_window({action})` → `null`; presenter only, actions `toggle`, `fullscreen`, `swap`.
+- Errors reject the invoke promise with a human-readable string. No document path accepted from webview; optional native positional PDF path. `--check <file.pdf>` prints filename, page count, and PNG byte length; nonzero exit on failure.
+
+Presenter JSON: `{deck_id: number|null, title: string|null, page: number|null, next_page: number|null, page_count: number, blank: boolean, frozen: boolean, note: string, notes_font_px: number, elapsed_seconds: number, remaining_seconds: number, slide_seconds: number, target_seconds: number, timer_running: boolean, time_status: string}`. Audience JSON: `{deck_id: number|null, page: number|null, blank: boolean}`; page is null if black/no deck. No title, presenter page, notes, or timing in audience IPC.
+
+## Feature map and build order
+
+1. Core + PDF (`crates/presenter-core`): PDF, bounded navigation, back, black/freeze, elapsed/remaining/per-slide, plain-text editable notes, in-session duration/notes size. Test with deterministic clock and a tiny generated PDF fixture.
+2. Presenter/audience UI (`ui`), independently against a mocked bridge: current/next images, slide counter/jump, local clock, notes, timer controls/color, visible output indicators, keyboard/clicker (`Left`/`PageUp`, `Right`/`PageDown`/`Space`, `Home`/`End`, `B` black, `F` freeze), numeric jump and lightweight thumbnail overview (render one bounded batch on demand). Use plain semantic controls and visible focus; do not capture keys while typing or tabbing. Console is arranged like a two-channel preview monitor: slate-blue `#182636`, panel `#23394D`, text `#F4F7FA`, preview cue `#8EDBE5`, warning `#FFC477`; current preview dominates, next and timer to its right, notes directly below. Accent state cues always have matching text. Use system sans and tabular digits, no remote fonts or entrance animations. Audience is slide-only on pure black.
+3. Desktop (`src-tauri`): wire IPC, native picker, audience fullscreen/monitor swap, check CLI. Verify workspace check/test/clippy, then desktop build and launch, ideally interact under Xvfb if Linux lacks a display. No monorepo asset generator or packaging tool needed.
+
+Deferred: Beamer split notes, separate notes PDF, annotation and pdfpc imports, saved app preferences and custom layouts/bindings/themes, outline/labels/overlay grouping and end markers, per-slide targets, zoom/laser/drawing, media, remotes, transitions, platform installers/non-Linux verification, rehearsal/recording/captions, live reload, multiple decks, and instance sync. These do not block opening, presenting, and timing a local PDF.
