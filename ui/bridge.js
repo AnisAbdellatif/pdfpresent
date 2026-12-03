@@ -3,7 +3,7 @@ const { listen } = window.__TAURI__.event;
 export const call = (command, args) => invoke(command, args);
 export const subscribe = (handler, event = 'presentation-changed') => listen(event, handler);
 export function createImageSlot(image, onError = console.error) {
-  let generation = 0, url = null, key, displayedDeck;
+  let generation = 0, url = null, key, displayedDeck, inflight;
   return async (deckId, page) => {
     const nextKey = deckId == null || page == null ? null : `${deckId}:${page}`;
     if (key === nextKey) return;
@@ -17,7 +17,10 @@ export function createImageSlot(image, onError = console.error) {
       displayedDeck = undefined;
     }
     if (nextKey === null) return;
-    let pendingUrl;
+    // One render at a time; pages skipped past while it runs are never rendered, so fast stepping can't queue a backlog.
+    while (inflight) { await inflight; if (request !== generation) return; }
+    let done, pendingUrl;
+    inflight = new Promise(resolve => { done = resolve; });
     try {
       const bytes = await call('render_slide', { deckId, page });
       if (request !== generation) return;
@@ -36,6 +39,8 @@ export function createImageSlot(image, onError = console.error) {
       if (request === generation) { key = undefined; onError(error); }
     } finally {
       if (pendingUrl) URL.revokeObjectURL(pendingUrl);
+      inflight = null;
+      done();
     }
   };
 }

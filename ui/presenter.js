@@ -12,7 +12,7 @@ const current = createImageSlot($('current'), report), next = createImageSlot($(
 const audienceImage = createImageSlot($('audience-image'), report);
 const drafts = new Map(), thumbnails = [];
 let state, noteKey, overviewStart = 1, opening = false, saving = false, importing = false, savingProject = false, closing = false;
-const BATCH = 12;
+const BATCH = 6;
 
 function report(error, title = 'Something went wrong', retry) {
   $('error-panel').hidden = !error;
@@ -36,7 +36,7 @@ function noteStatus(text) {
   $('note-status').dataset.state = text === 'Unsaved draft' ? 'dirty' : text === 'Saved' ? 'saved' : 'empty';
 }
 
-const fitNotes = initNotesFit($('notes'), $('notes-auto-fit'), [$('font'), $('layout-font')], $('notes-max-font'));
+const fitNotes = initNotesFit($('notes'), $('notes-auto-fit'), [$('font')], $('notes-max-font'));
 const timingWarnings = initTimingWarnings(() => { if (state) renderStatus(state, audienceImage, timingWarnings); });
 const refresh = createRefresh(() => call('get_state'), (s) => {
   const deckChanged = state?.deck_id !== s.deck_id, pageChanged = state?.page !== s.page;
@@ -48,13 +48,12 @@ const refresh = createRefresh(() => call('get_state'), (s) => {
     overviewStart = 1;
     setText('title', s.title || 'PDFPresent');
     $('empty-state').hidden = s.page != null;
-    for (const id of ['go', 'jump', 'overview-toggle']) $(id).disabled = s.page == null;
+    for (const id of ['jump', 'overview-toggle', 'first', 'last']) $(id).disabled = s.page == null;
     setText('target-import-status', '');
     setText('project-status', '');
   }
   $('previous').disabled = s.page == null || s.page === 1;
   $('next-button').disabled = s.next_page == null;
-  $('back').disabled = !s.can_go_back;
   updateImportControls();
   $('timer-auto-start').checked = s.timer_auto_start;
   if (deckChanged || pageChanged) {
@@ -84,10 +83,8 @@ const refresh = createRefresh(() => call('get_state'), (s) => {
   updateSlideTarget(s);
   if (settingsChanged) {
     $('duration').value = s.target_seconds / 60;
-    for (const id of ['font', 'layout-font']) {
-      $(id).value = s.notes_font_px;
-      setText(`${id}-value`, `${s.notes_font_px} px`);
-    }
+    $('font').value = s.notes_font_px;
+    setText('font-value', `${s.notes_font_px} px`);
     $('notes').style?.setProperty('--notes-font', `${s.notes_font_px}px`);
   }
   if (deckChanged || pageChanged || noteChanged) fitNotes();
@@ -110,7 +107,6 @@ function updateOverviewSelection() {
 function renderOverview() {
   for (const clear of thumbnails.splice(0)) void clear(null, null);
   $('thumbnails').replaceChildren();
-  $('thumbnails').scrollTop = 0;
   if (!$('overview').open || !state?.page_count) return;
   const end = Math.min(overviewStart + BATCH - 1, state.page_count);
   $('overview-range').textContent = `Slides ${overviewStart}–${end} of ${state.page_count}`;
@@ -162,8 +158,16 @@ $('open').onclick = async () => {
 $('open-empty').onclick = () => $('open').click();
 $('previous').onclick = () => intent('previous');
 $('next-button').onclick = () => intent('next');
-$('go').onclick = () => { if ($('jump').reportValidity() && $('jump').value) void intent('jump', { page: $('jump').valueAsNumber }); };
-$('jump').onkeydown = (e) => { if (e.key === 'Enter') $('go').click(); };
+// The field always shows the current slide; a typed number jumps on Enter or blur, anything else snaps back.
+$('jump').onchange = async () => {
+  const page = $('jump').valueAsNumber;
+  if (Number.isInteger(page) && page >= 1 && page <= state?.page_count && page !== state.page) await intent('jump', { page });
+  $('jump').value = state?.page ?? '';
+};
+$('jump').onkeydown = (e) => {
+  if (e.key === 'Escape') $('jump').value = state?.page ?? '';
+  if (e.key === 'Enter' || e.key === 'Escape') $('jump').blur();
+};
 for (const b of document.querySelectorAll('[data-intent]')) b.onclick = () => intent(b.dataset.intent);
 for (const b of document.querySelectorAll('[data-window]')) b.onclick = async () => {
   try { await call('audience_window', { action: b.dataset.window }); await refresh(); }
@@ -173,10 +177,8 @@ $('pause').onclick = () => intent('toggle_timer');
 $('reset').onclick = () => intent('reset_timer');
 $('timer-auto-start').onchange = () => intent('set_timer_auto_start', { enabled: $('timer-auto-start').checked });
 $('duration').onchange = () => { if ($('duration').reportValidity() && $('duration').value) void intent('set_target', { seconds: $('duration').valueAsNumber * 60 }); };
-for (const id of ['font', 'layout-font']) {
-  $(id).oninput = () => setText(`${id}-value`, `${$(id).value} px`);
-  $(id).onchange = () => intent('set_notes_font', { pixels: $(id).valueAsNumber });
-}
+$('font').oninput = () => setText('font-value', `${$('font').value} px`);
+$('font').onchange = () => intent('set_notes_font', { pixels: $('font').valueAsNumber });
 $('notes').oninput = () => { drafts.set(noteKey, $('notes').value); noteStatus('Unsaved draft'); fitNotes(); };
 async function saveNote(deckId, page, key, text) {
   if (saving || importing || savingProject || opening || closing || state.deck_id !== deckId) return;
@@ -249,6 +251,20 @@ $('overview').addEventListener('close', renderOverview);
 $('overview-previous').onclick = () => { overviewStart -= BATCH; renderOverview(); };
 $('overview-next').onclick = () => { overviewStart += BATCH; renderOverview(); };
 
+// Top-bar menus: one open at a time; an item click, outside click or Escape closes them.
+const menus = [...document.querySelectorAll('details.menu')];
+for (const m of menus) m.ontoggle = () => { if (m.open) for (const o of menus) if (o !== m) o.open = false; };
+window.addEventListener('click', (e) => {
+  for (const m of menus) if (m.open && (!m.contains(e.target) || e.target.closest('.menu-list button'))) m.open = false;
+});
+window.addEventListener('keydown', (e) => {
+  const m = menus.find((m) => m.open);
+  if (e.key !== 'Escape' || !m) return;
+  e.preventDefault();
+  m.open = false;
+  m.querySelector('summary').focus();
+});
+
 const mac = /Mac/.test(navigator.userAgentData?.platform ?? navigator.platform);
 const fileButtons = { open: 'open', save_project: 'save-project' };
 const presentationButtons = {
@@ -257,34 +273,29 @@ const presentationButtons = {
   audience_toggle: 'audience-toggle', audience_fullscreen: 'audience-fullscreen', audience_swap: 'audience-swap',
 };
 const repeatableShortcuts = ['previous', 'next', 'first', 'last'];
-const shortcutAction = initShortcuts($('shortcut-settings'), undefined, mac, bindings => {
+const shortcutAction = initShortcuts($('shortcut-settings'), undefined, mac, undefined, bindings => {
   for (const [action, label] of [['open', 'open-shortcut'], ['save_project', 'save-shortcut']]) {
     const key = bindings[action];
     setText(label, fileShortcutLabel(key, mac));
     $(label).hidden = !key;
     const button = $(fileButtons[action]);
-    if (key) button.setAttribute('aria-keyshortcuts', `${mac ? 'Meta' : 'Control'}+${key.toUpperCase()}`);
+    if (key) button.setAttribute('aria-keyshortcuts', key.replace('Ctrl', 'Control'));
     else button.removeAttribute('aria-keyshortcuts');
   }
 });
 window.addEventListener('keydown', (event) => {
   if ($('discard-dialog').open || $('overview').open || $('layout-editor').open) return;
-  if (!event.defaultPrevented && !event.isComposing && !event.altKey && !event.shiftKey &&
-      (mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)) {
-    const action = shortcutAction(event.key, true);
-    if (action) {
-      const button = $(fileButtons[action]);
-      event.preventDefault();
-      if (!event.repeat && !button.disabled) button.click();
-      return;
-    }
-  }
-  if (event.altKey || event.ctrlKey || event.metaKey || event.defaultPrevented || event.isComposing || !state?.page ||
-      (event.shiftKey && !/^[a-z]$/i.test(event.key)) ||
-      event.target.closest?.('input, textarea, select, [contenteditable], #layout-editor, #layout-toggle, #shortcut-settings') ||
-      (event.key === ' ' && event.target.closest?.('button'))) return;
-  const action = shortcutAction(event.key);
+  const action = event.defaultPrevented || event.isComposing ? null : shortcutAction(event);
   if (!action) return;
+  if (Object.hasOwn(fileButtons, action) && (event.ctrlKey || event.metaKey || !event.target.closest?.('input, textarea, select, [contenteditable]'))) {
+    const button = $(fileButtons[action]);
+    event.preventDefault();
+    if (!event.repeat && !button.disabled) button.click();
+    return;
+  }
+  if (!state?.page || Object.hasOwn(fileButtons, action) ||
+      event.target.closest?.('input, textarea, select, [contenteditable], .menu[open], #layout-editor, #layout-toggle, #shortcut-settings') ||
+      (event.key === ' ' && event.target.closest?.('button, summary'))) return;
   event.preventDefault();
   if (event.repeat && !repeatableShortcuts.includes(action)) return;
   if (Object.hasOwn(presentationButtons, action)) $(presentationButtons[action]).click();

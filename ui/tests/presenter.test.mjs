@@ -5,7 +5,7 @@ import vm from 'node:vm';
 
 const source = (await readFile(new URL('../presenter.js', import.meta.url), 'utf8')).replace(/^import .*;\r?\n/gm, '');
 const shortcutsSource = await readFile(new URL('../shortcuts.js', import.meta.url), 'utf8');
-const { defaultShortcuts, fileShortcutLabel } = await import(`data:text/javascript,${encodeURIComponent(shortcutsSource)}`);
+const { defaultShortcuts, fileShortcutLabel, comboFromEvent } = await import(`data:text/javascript,${encodeURIComponent(shortcutsSource)}`);
 function presenter(platform, invoke, initial = {}) {
   const elements = new Map(), calls = [], handlers = {}, events = {};
   let currentState = { deck_id: 1, page: 7, ...initial }, renderState;
@@ -27,10 +27,10 @@ function presenter(platform, invoke, initial = {}) {
     createImageSlot: () => () => {}, createRefresh: (_, render) => { renderState = render; return async () => render(currentState); },
     initLayoutEditor() {}, initUpdates() {}, initNotesFit: () => () => {}, initTimingWarnings() {}, renderStatus() {}, setInterval() {}, console,
     fileShortcutLabel,
-    initShortcuts: (_, storage, mac, changed) => {
-      const bindings = { ...defaultShortcuts(), ...initial.bindings };
+    initShortcuts: (_, storage, mac, keys, changed) => {
+      const bindings = { ...defaultShortcuts(mac), ...initial.bindings };
       changed(bindings);
-      return (key, modified) => modified && (['open', 'save_project'].find(action => bindings[action] === key.toLowerCase()) ?? null);
+      return event => ['open', 'save_project'].find(action => bindings[action] === comboFromEvent({ code: '', ...event })) ?? null;
     },
     initSlideTarget: () => () => {},
     initPdfNavigation: () => () => {},
@@ -81,7 +81,7 @@ test('project save shortcut works while editing notes with the platform modifier
 });
 
 test('presenter uses the remapped file shortcut and hides a disabled shortcut', async () => {
-  const ui = presenter('MacIntel', undefined, { bindings: { open: '', save_project: 'j' } });
+  const ui = presenter('MacIntel', undefined, { bindings: { open: '', save_project: 'Meta+J' } });
   await tick();
   assert.equal(ui.element('open-shortcut').hidden, true);
   assert.equal(ui.element('save-shortcut').textContent, '⌘J');

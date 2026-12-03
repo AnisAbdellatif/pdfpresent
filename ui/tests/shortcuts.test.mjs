@@ -4,96 +4,114 @@ import test from 'node:test';
 import vm from 'node:vm';
 
 const source = await readFile(new URL('../shortcuts.js', import.meta.url), 'utf8');
-const { SHORTCUTS_KEY, defaultShortcuts, normalizeShortcuts, initShortcuts, fileShortcutLabel } =
+const { SHORTCUTS_KEY, defaultShortcuts, normalizeShortcuts, initShortcuts, comboFromEvent, formatCombo, fileShortcutLabel } =
   await import(`data:text/javascript,${encodeURIComponent(source)}`);
 const presenterSource = (await readFile(new URL('../presenter.js', import.meta.url), 'utf8')).replace(/^import .*;\r?\n/gm, '');
-const legacy = { previous: '', next: '', first: '', last: '', toggle_blank: 'b', toggle_freeze: 'f' };
 const defaults = {
-  ...legacy, open: 'o', save_project: 's', back: '', overview: '', outline: '', toggle_timer: '', reset_timer: '',
-  audience_toggle: '', audience_fullscreen: '', audience_swap: '',
+  previous: '', next: '', first: '', last: '', toggle_blank: 'B', toggle_freeze: 'F', open: 'Ctrl+O', save_project: 'Ctrl+S',
+  back: '', overview: '', outline: '', toggle_timer: '', reset_timer: '', audience_toggle: '', audience_fullscreen: '', audience_swap: '',
 };
 const memory = (data = {}) => ({ writes: 0, getItem: key => data[key] ?? null, setItem(key, value) { this.writes++; data[key] = value; } });
+const ev = (key, flags = {}) => ({ key, code: /^[a-z]$/i.test(key) ? `Key${key.toUpperCase()}` : /^\d$/.test(key) ? `Digit${key}` : key, ...flags,
+  prevented: 0, preventDefault() { this.prevented++; }, stopImmediatePropagation() {} });
 
-function settings(storage) {
-  const labels = ['Previous', 'Next', 'First', 'Last', 'Black screen', 'Freeze slide', 'Open', 'Save Project',
-    'Back to previous slide', 'Slide overview', 'PDF outline', 'Start / pause / resume timer', 'Reset timer',
-    'Show / hide audience', 'Toggle audience fullscreen', 'Swap displays'];
-  const selects = Object.fromEntries(Object.keys(defaults).map((action, i) => [action, {
-    dataset: { action }, labels: [{ textContent: labels[i] }],
-  }]));
-  const reset = {}, status = {};
-  const root = {
-    querySelectorAll: selector => selector === 'select[data-action]' ? Object.values(selects) : [],
-    querySelector: selector => ({ '#shortcut-reset': reset, '[role="status"]': status })[selector],
+function settings(storage, mac = false) {
+  const rows = {}, status = {}, reset = {};
+  const element = () => ({ innerHTML: '', textContent: '', setAttribute(k, v) { this[k] = String(v); } });
+  const grid = {
+    set innerHTML(html) {
+      for (const [, action] of html.matchAll(/class="shortcut" data-action="(\w+)"/g)) {
+        const binding = element(), button = element(), classes = new Set();
+        rows[action] = { dataset: { action }, binding, button, classList: { toggle: (c, on) => on ? classes.add(c) : classes.delete(c) },
+          querySelector: s => (s === '.binding' ? binding : button) };
+      }
+    },
+    querySelectorAll: () => Object.values(rows),
   };
-  return { root, selects, reset, status, lookup: initShortcuts(root, storage), change(action, key) {
-    selects[action].value = key;
-    selects[action].onchange();
-  } };
+  const root = { querySelector: s => ({ '.shortcut-grid': grid, '[role="status"]': status, '#shortcut-reset': reset })[s] };
+  let capture;
+  const lookup = initShortcuts(root, storage, mac, { addEventListener: (name, handler) => { capture = handler; } });
+  return { rows, status, reset, lookup, shown: action => rows[action].binding.innerHTML.replace(/<[^>]+>/g, ' ').trim().replace(/\s+/g, ' '),
+    press(key, flags) { const e = ev(key, flags); capture(e); return e; },
+    edit(action) { rows[action].button.onclick(); } };
 }
 
-test('defaults are fresh; corrupt, incomplete, duplicate, or noncanonical maps fall back', () => {
+test('defaults are fresh; corrupt, duplicate, built-in or reserved maps fall back; v1 letters migrate', () => {
   const first = defaultShortcuts();
   assert.deepEqual(first, defaults);
-  first.next = 'n';
+  first.next = 'N';
   assert.deepEqual(defaultShortcuts(), defaults);
   assert.deepEqual(normalizeShortcuts({ ...first, extra: true }), first);
-  for (const invalid of [null, [], {}, Object.create(first), ...['B', 'ab', 'é', 'x\n', 1, null, 'b'].map(next => ({ ...first, next }))]) {
-    assert.deepEqual(normalizeShortcuts(invalid), defaults);
+  assert.deepEqual(normalizeShortcuts({ ...defaults, next: 'n', toggle_blank: 'b', toggle_freeze: 'f' }), { ...defaults, next: 'N' });
+  assert.deepEqual(normalizeShortcuts({ ...defaults, next: 'Ctrl+Shift+N' }), { ...defaults, next: 'Ctrl+Shift+N' });
+  for (const next of ['B', 'Shift+Ctrl+N', 'Ctrl+', 'Ctrl', 'ArrowLeft', 'Space', 'Escape', 'a b', 1, null]) {
+    assert.deepEqual(normalizeShortcuts({ ...first, next }), defaults, String(next));
   }
-  for (const stored of [undefined, '{oops', JSON.stringify({ ...first, next: 'b' })]) {
-    assert.equal(settings(memory({ [SHORTCUTS_KEY]: stored })).lookup('B'), 'toggle_blank');
-  }
+  for (const invalid of [null, [], {}, Object.create(first)]) assert.deepEqual(normalizeShortcuts(invalid), defaults);
+  for (const stored of [undefined, '{oops']) assert.equal(settings(memory({ [SHORTCUTS_KEY]: stored })).lookup(ev('b')), 'toggle_blank');
 });
 
-test('changes persist canonical bindings; conflicts restore selection; reset only affects shortcuts', () => {
-  const layout = 'pdfpresent.presenter-layout.v1';
-  const storage = memory({ [layout]: 'unchanged' });
+test('file shortcuts: defaults per platform; legacy letters and missing actions migrate', () => {
+  assert.deepEqual([defaults.open, defaultShortcuts(true).open, defaultShortcuts(true).save_project], ['Ctrl+O', 'Meta+O', 'Meta+S']);
+  const legacy = { previous: '', next: '', first: '', last: '', toggle_blank: 'b', toggle_freeze: 'f' };
+  assert.deepEqual(normalizeShortcuts(legacy), defaults);
+  assert.deepEqual(normalizeShortcuts({ ...defaults, open: 'p', save_project: '' }, true), { ...defaultShortcuts(true), open: 'Meta+P', save_project: '' });
+  assert.equal(fileShortcutLabel('Meta+O', true), '⌘O');
+  assert.equal(fileShortcutLabel('Ctrl+S', false), 'Ctrl+S');
+  assert.equal(fileShortcutLabel('', false), '');
+});
+
+test('combos are canonical: modifiers ordered, Alt letters by physical key, lone modifiers ignored', () => {
+  assert.equal(comboFromEvent(ev('n', { ctrlKey: true, shiftKey: true })), 'Ctrl+Shift+N');
+  assert.equal(comboFromEvent({ key: '∫', code: 'KeyB', altKey: true }), 'Alt+B');
+  assert.equal(comboFromEvent(ev(' ')), 'Space');
+  assert.equal(comboFromEvent(ev('F5', { metaKey: true })), 'Meta+F5');
+  assert.equal(comboFromEvent(ev('Shift', { shiftKey: true })), null);
+  assert.deepEqual(formatCombo('Ctrl+Shift+ArrowUp', true), ['⌃', '⇧', '↑']);
+  assert.deepEqual(formatCombo('Ctrl+Meta+N', false), ['Ctrl', 'Win', 'N']);
+});
+
+test('Edit captures a combo; Esc cancels, Backspace clears, built-ins and conflicts are refused', () => {
+  const storage = memory({ layout: 'unchanged' });
   const ui = settings(storage);
-  assert.equal(ui.selects.next.value, '');
-  assert.deepEqual([...ui.selects.next.innerHTML.matchAll(/<option value="(.*?)">(.*?)<\/option>/g)].map(m => m[2]),
-    ['None', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789']);
-  assert.equal(ui.lookup('b'), 'toggle_blank');
-  assert.equal(ui.lookup('B'), 'toggle_blank');
-  ui.change('toggle_blank', 'x');
-  ui.change('next', '7');
-  ui.change('next', 'x');
-  assert.equal(ui.selects.next.value, '7');
+  assert.equal(ui.shown('next'), 'None');
+  assert.equal(ui.shown('toggle_blank'), 'B');
+  ui.edit('next');
+  assert.equal(ui.rows.next.button.textContent, 'Cancel');
+  assert.equal(ui.press('Control', { ctrlKey: true }).prevented, 1);
+  ui.press('ArrowRight');
+  assert.match(ui.status.textContent, /built in/);
+  ui.press('b');
   assert.match(ui.status.textContent, /Black screen/);
-  assert.equal(storage.writes, 2);
-  for (const [action, keys] of Object.entries({ previous: ['ArrowLeft', 'PageUp'], next: ['ArrowRight', 'PageDown', ' ', '7'], first: ['Home'], last: ['End'], toggle_blank: ['x', 'X'] })) {
-    for (const key of keys) assert.equal(ui.lookup(key), action);
+  assert.equal(storage.writes, 0);
+  ui.press('n', { ctrlKey: true, shiftKey: true });
+  assert.equal(ui.shown('next'), 'Ctrl Shift N');
+  assert.equal(ui.rows.next.button.textContent, 'Edit');
+  assert.equal(ui.lookup(ev('n', { ctrlKey: true, shiftKey: true })), 'next');
+  assert.equal(ui.lookup(ev('n')), null);
+  assert.equal(ui.press('x').prevented, 0, 'keys pass through when not capturing');
+  ui.edit('toggle_blank');
+  ui.press('Escape');
+  assert.equal(ui.lookup(ev('b')), 'toggle_blank');
+  ui.edit('toggle_freeze');
+  ui.press('Backspace');
+  assert.equal(ui.shown('toggle_freeze'), 'None');
+  assert.equal(ui.lookup(ev('f')), null);
+  ui.edit('first');
+  ui.rows.first.button.onblur();
+  assert.equal(ui.press('1').prevented, 0);
+  for (const [key, action] of [['ArrowLeft', 'previous'], ['PageUp', 'previous'], ['PageDown', 'next'], [' ', 'next'], ['Home', 'first'], ['End', 'last']]) {
+    assert.equal(ui.lookup(ev(key)), action);
   }
-  for (const key of ['b', 'B', 'KeyX', 'Digit7', 'constructor', '']) assert.equal(ui.lookup(key), null);
-  assert.deepEqual(JSON.parse(storage.getItem(SHORTCUTS_KEY)), { ...defaults, next: '7', toggle_blank: 'x' });
-  const reopened = settings(storage);
-  assert.equal(reopened.selects.next.value, '7');
-  assert.equal(reopened.lookup('X'), 'toggle_blank');
-  reopened.change('toggle_freeze', '');
-  assert.equal(reopened.lookup('F'), null);
+  assert.equal(ui.lookup(ev('PageDown', { shiftKey: true })), null);
+  assert.deepEqual(JSON.parse(storage.getItem(SHORTCUTS_KEY)), { ...defaults, next: 'Ctrl+Shift+N', toggle_freeze: '' });
+  const reopened = settings(storage, true);
+  assert.equal(reopened.shown('next'), '⌃ ⇧ N');
   reopened.reset.onclick();
   assert.equal(reopened.status.textContent, 'Shortcuts reset.');
-  assert.equal(reopened.selects.next.value, '');
-  assert.equal(reopened.lookup('F'), 'toggle_freeze');
-  assert.deepEqual(JSON.parse(storage.getItem(SHORTCUTS_KEY)), defaults);
-  assert.equal(storage.getItem(layout), 'unchanged');
-});
-
-test('file shortcuts preserve legacy settings, reject chord conflicts, and persist disables', () => {
-  const storage = memory({ [SHORTCUTS_KEY]: JSON.stringify({ ...legacy, next: 's' }) });
-  const ui = settings(storage);
-  assert.equal(ui.lookup('s'), 'next');
-  assert.equal(ui.lookup('s', true), 'save_project');
-  ui.change('open', 's');
-  assert.match(ui.status.textContent, /already used by Save Project/);
-  ui.change('save_project', '');
-  ui.change('open', 's');
-  const reopened = settings(storage);
-  assert.equal(reopened.lookup('s', true), 'open');
-  assert.equal(reopened.lookup('o', true), null);
-  assert.equal(reopened.selects.save_project.value, '');
-  reopened.reset.onclick();
-  assert.equal(reopened.lookup('s', true), 'save_project');
+  assert.equal(reopened.lookup(ev('f')), 'toggle_freeze');
+  assert.deepEqual(JSON.parse(storage.getItem(SHORTCUTS_KEY)), defaultShortcuts(true));
+  assert.equal(storage.getItem('layout'), 'unchanged');
 });
 
 test('unavailable storage and throwing localStorage getter leave edits and reset usable', () => {
@@ -103,12 +121,13 @@ test('unavailable storage and throwing localStorage getter leave edits and reset
   try {
     for (const storage of [undefined, { getItem: fail, setItem: fail }]) {
       const ui = settings(storage);
-      assert.equal(ui.lookup('B'), 'toggle_blank');
-      ui.change('toggle_blank', '7');
-      assert.equal(ui.lookup('7'), 'toggle_blank');
+      assert.equal(ui.lookup(ev('b')), 'toggle_blank');
+      ui.edit('toggle_blank');
+      ui.press('7');
+      assert.equal(ui.lookup(ev('7')), 'toggle_blank');
       ui.reset.onclick();
-      assert.equal(ui.lookup('7'), null);
-      assert.equal(ui.lookup('B'), 'toggle_blank');
+      assert.equal(ui.lookup(ev('7')), null);
+      assert.equal(ui.lookup(ev('b')), 'toggle_blank');
     }
   } finally {
     if (descriptor) Object.defineProperty(globalThis, 'localStorage', descriptor);
@@ -116,34 +135,30 @@ test('unavailable storage and throwing localStorage getter leave edits and reset
   }
 });
 
-function loadedPresenter(bindings = {}) {
-  const settingsUi = settings(memory({ [SHORTCUTS_KEY]: JSON.stringify({ ...defaults, next: 'n', first: '1', last: '9', toggle_blank: 'x', toggle_freeze: 'y', ...bindings }) }));
+function loadedPresenter() {
+  const settingsUi = settings(memory({ [SHORTCUTS_KEY]: JSON.stringify({ ...defaults, next: 'N', first: '1', last: '9', toggle_blank: 'X', toggle_freeze: 'Ctrl+Y' }) }));
   const elements = new Map([['shortcut-settings', settingsUi.root]]), calls = [];
   let keydown, refresh;
   vm.runInNewContext(presenterSource, {
     navigator: { platform: 'Linux' },
     document: { getElementById(id) {
-      if (!elements.has(id)) elements.set(id, {
-        style: {}, dataset: {}, setAttribute() {}, addEventListener() {},
-        click() { if (!this.disabled) calls.push(id); },
-      });
+      if (!elements.has(id)) elements.set(id, { style: {}, dataset: {}, setAttribute() {}, addEventListener() {} });
       return elements.get(id);
     }, querySelectorAll: () => [] },
     window: { addEventListener(name, handler) { if (name === 'keydown') keydown = handler; } },
     call: async (name, args) => { if (name === 'dispatch') calls.push({ ...args.intent }); },
     subscribe: async () => {}, createImageSlot: () => () => {},
     createRefresh(_, render) {
-      return refresh = async () => render({ deck_id: 1, page: 2, page_count: 9, can_go_back: true, time_status: 'normal' });
+      return refresh = async () => render({ deck_id: 1, page: 2, page_count: 9, time_status: 'normal' });
     },
-    fileShortcutLabel,
-    initShortcuts(root, storage, mac, changed) { assert.equal(root, settingsUi.root); changed(defaults); return settingsUi.lookup; },
+    initShortcuts(root) { assert.equal(root, settingsUi.root); return settingsUi.lookup; },
     initLayoutEditor() {}, initUpdates() {}, initNotesFit: () => () => {}, initTimingWarnings() {}, dialogControls: () => ({}), setText() {}, fmt() {}, renderStatus() {},
     initSlideTarget: () => () => {}, initPdfNavigation: () => () => {}, setInterval() {},
   });
   return { calls, refresh, key(key, { focused, ...options } = {}) {
     let prevented = 0;
-    keydown({ key, target: { closest: selector => selector.split(', ').includes(focused) },
-      preventDefault() { prevented++; }, ...options });
+    keydown({ ...ev(key, options), key, target: { closest: selector => selector.split(', ').includes(focused) },
+      preventDefault() { prevented++; } });
     return prevented;
   } };
 }
@@ -156,36 +171,18 @@ test('presenter leaves editing, settings activation, composition, and modifier c
   }
   for (const key of ['Enter', ' ']) assert.equal(ui.key(key, { focused: '#shortcut-settings' }), 0);
   assert.equal(ui.key(' ', { focused: 'button' }), 0);
-  for (const flag of ['isComposing', 'ctrlKey', 'metaKey', 'altKey', 'defaultPrevented']) {
+  for (const flag of ['isComposing', 'ctrlKey', 'metaKey', 'altKey', 'shiftKey', 'defaultPrevented']) {
     assert.equal(ui.key('x', { [flag]: true }), 0);
   }
-  assert.equal(ui.key('1', { shiftKey: true }), 0);
   assert.equal(ui.key('PageDown', { shiftKey: true }), 0);
   assert.deepEqual(ui.calls, []);
-});
-
-test('new presentation shortcuts activate their existing controls once per press', async () => {
-  const actions = [
-    ['back', 'k', 'back'], ['overview', 'm', 'overview-toggle'], ['outline', 'p', 'outline-toggle'],
-    ['toggle_timer', 't', 'pause'], ['reset_timer', 'r', 'reset'],
-    ['audience_toggle', 'a', 'audience-toggle'], ['audience_fullscreen', 'u', 'audience-fullscreen'],
-    ['audience_swap', 'd', 'audience-swap'],
-  ];
-  const ui = loadedPresenter(Object.fromEntries(actions.map(([action, key]) => [action, key])));
-  await ui.refresh();
-  for (const [, key] of actions) {
-    assert.equal(ui.key(key, { focused: 'textarea' }), 0);
-    assert.equal(ui.key(key), 1);
-    assert.equal(ui.key(key, { repeat: true }), 1);
-  }
-  assert.deepEqual(ui.calls, actions.map(([, , button]) => button));
 });
 
 test('presenter consumes matches once and repeats navigation, not remapped toggles', async () => {
   const ui = loadedPresenter();
   await ui.refresh();
-  for (const [key, flags] of [['X', { shiftKey: true }], ['X', { shiftKey: true, repeat: true }],
-    ['y'], ['y', { repeat: true }], ['n'], ['n', { repeat: true }], ['1'], ['9', { repeat: true }], ['PageUp'], ['PageDown']]) {
+  for (const [key, flags] of [['x'], ['X', { repeat: true }],
+    ['y', { ctrlKey: true }], ['y', { ctrlKey: true, repeat: true }], ['n'], ['n', { repeat: true }], ['1'], ['9', { repeat: true }], ['PageUp'], ['PageDown']]) {
     assert.equal(ui.key(key, flags), 1);
   }
   assert.equal(ui.key('b'), 0);

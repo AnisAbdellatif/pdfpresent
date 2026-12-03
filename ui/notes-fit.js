@@ -2,7 +2,7 @@ export function initNotesFit(notes, toggle, sliders, limit) {
   const key = 'pdfpresent.notes-auto-fit';
   let maxFont = Number(limit.value);
   try {
-    toggle.checked = localStorage.getItem(key) === 'true';
+    toggle.checked = localStorage.getItem(key) !== 'false';
     const saved = Number(localStorage.getItem(`${key}.max-font`));
     if (Number.isInteger(saved) && saved >= Number(limit.min) && saved <= Number(limit.max)) maxFont = saved;
   } catch { /* Optional storage. */ }
@@ -17,7 +17,8 @@ export function initNotesFit(notes, toggle, sliders, limit) {
 
   function fit() {
     notes.classList.toggle('auto-fit', toggle.checked);
-    limit.parentElement.hidden = !toggle.checked;
+    limit.closest('label').hidden = !toggle.checked;
+    for (const slider of sliders) slider.closest('label').hidden = toggle.checked;
     for (const slider of sliders) slider.disabled = toggle.checked;
     if (!toggle.checked || !notes.value?.trim() || !notes.clientHeight) {
       notes.style.fontSize = '';
