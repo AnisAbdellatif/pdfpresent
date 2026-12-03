@@ -31,8 +31,7 @@ h1 { flex: 1 1 0; min-width: 6rem; font-size: 1.0625rem; white-space: nowrap; ov
   .menu > summary { padding-inline: .55rem; font-size: .8125rem; }
   h1 { min-width: 0; }
 }
-.app-mark { display: grid; place-items: center; flex: none; width: 1.75rem; height: 1.75rem; border-radius: .5rem; background: var(--ink); }
-.app-mark::before { content: ''; width: .875rem; height: .5625rem; border-radius: 2px; background: var(--base); }
+.app-mark { flex: none; width: 1.75rem; height: 1.75rem; }
 
 button, input, textarea, select { font: inherit; color: inherit; border: 1px solid var(--edge); border-radius: .5rem; }
 button { min-height: 2.75rem; padding: .4rem .7rem; background: var(--control); font-weight: 600; cursor: pointer; }
