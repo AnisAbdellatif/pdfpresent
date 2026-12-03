@@ -194,8 +194,7 @@ pub(crate) fn save(
         let options = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
         zip.start_file("deck.pdf", options)
             .map_err(|e| e.to_string())?;
-        let pdf =
-            File::open(document.path()).map_err(|e| format!("Cannot read source PDF: {e}"))?;
+        let pdf = document.reader()?;
         copy_bounded(pdf, &mut zip, MAX_PDF)?;
         zip.start_file("project.json", options)
             .map_err(|e| e.to_string())?;
@@ -450,5 +449,20 @@ mod tests {
         assert!(temporary.exists());
         drop(clone);
         assert!(!temporary.exists());
+    }
+
+    #[test]
+    fn save_refuses_a_source_pdf_changed_on_disk() {
+        let dir = tempfile::tempdir().unwrap();
+        let pdf = dir.path().join("deck.pdf");
+        std::fs::write(&pdf, b"fixture").unwrap();
+        let document = PdfDocument::fixture(pdf.clone(), 1);
+        std::fs::write(&pdf, b"different fixture").unwrap();
+        let path = dir.path().join("deck.pdfpresent");
+        assert_eq!(
+            save(&path, &document, Notes::new(), BTreeMap::new()).unwrap_err(),
+            "The PDF changed on disk. Reopen it to continue."
+        );
+        assert!(!path.exists());
     }
 }
