@@ -1,4 +1,12 @@
-use tauri::WebviewWindow;
+use tauri::{Monitor, WebviewWindow};
+
+pub(super) fn position(window: &WebviewWindow, monitor: &Monitor) -> tauri::Result<()> {
+    let position = monitor.work_area().position;
+    // Tao converts physical positions using the source screen's scale on macOS.
+    #[cfg(target_os = "macos")]
+    let position = position.to_logical::<f64>(monitor.scale_factor());
+    window.set_position(position)
+}
 
 #[derive(Default)]
 pub(super) struct Fullscreen {
@@ -23,12 +31,10 @@ impl Fullscreen {
             // A user-entered native Space exits asynchronously; don't claim simple fullscreen succeeded.
             if window.is_fullscreen()? {
                 window.set_fullscreen(false)?;
-                if enabled {
-                    return Err(std::io::Error::other(
-                        "Wait for native fullscreen to exit, then try again.",
-                    )
-                    .into());
-                }
+                return Err(std::io::Error::other(
+                    "Wait for native fullscreen to exit, then try again.",
+                )
+                .into());
             }
             window.set_simple_fullscreen(enabled)?;
             self.simple

@@ -48,18 +48,25 @@ jobs:
           if [[ "$RUNNER_OS" == Windows ]]; then
             py -3 -I scripts/fetch_pdfium.py --self-test
             py -3 -I scripts/fetch_pdfium.py
+            library=pdfium.dll
           else
             python3 -I scripts/fetch_pdfium.py --self-test
             python3 -I scripts/fetch_pdfium.py
+            case "$RUNNER_OS" in
+              Linux) library=libpdfium.so ;;
+              macOS) library=libpdfium.dylib ;;
+              *) exit 1 ;;
+            esac
           fi
+          printf 'PDFIUM_TEST_LIBRARY=%s/src-tauri/pdfium/%s\n' "$GITHUB_WORKSPACE" "$library" >> "$GITHUB_ENV"
       - name: Rust format, build, tests and lints
         run: |
           cargo fmt --all -- --check
           cargo build --locked --features desktop
           cargo test --locked --features desktop
           cargo clippy --locked --features desktop --all-targets -- -D warnings
-      - name: Bridge tests
-        run: node --test ui/tests/bridge.test.mjs
+      - name: UI tests
+        run: node --test ui/tests/*.test.mjs
       - name: Native renderer smoke
         run: cargo run --locked --features desktop -- --check crates/presenter-core/tests/fixtures/two-pages.pdf
       - name: Build native installers

@@ -1,11 +1,49 @@
-use std::{ffi::OsString, path::PathBuf, process::ExitCode, time::Instant};
+use std::{env, ffi::OsString, path::PathBuf, process::ExitCode, time::Instant};
 
-use presenter_core::{PdfDocument, Session};
+use presenter_core::{PdfDocument, Session, init_pdfium};
 
 #[cfg(feature = "desktop")]
 mod desktop;
 
-const USAGE: &str = "Usage: pdf-presenter-next [FILE.pdf]\n       pdf-presenter-next --check FILE.pdf\n       pdf-presenter-next --help\n\nDesktop mode requires a build with --features desktop.";
+const USAGE: &str = "Usage: pdf-presenter-next [[--] FILE.pdf]\n       pdf-presenter-next --check FILE.pdf\n       pdf-presenter-next --help\n\nDesktop mode requires a build with --features desktop.";
+
+#[cfg(target_os = "linux")]
+const PDFIUM_LIBRARY: &str = "libpdfium.so";
+#[cfg(target_os = "macos")]
+const PDFIUM_LIBRARY: &str = "libpdfium.dylib";
+#[cfg(target_os = "windows")]
+const PDFIUM_LIBRARY: &str = "pdfium.dll";
+
+#[cfg(feature = "desktop")]
+fn desktop_context() -> tauri::Context<tauri::Wry> {
+    tauri::generate_context!()
+}
+
+fn initialize_renderer(resource_dir: Option<PathBuf>) -> Result<(), String> {
+    let exe = env::current_exe().map_err(|error| format!("Cannot locate executable: {error}"))?;
+    let directories = [
+        resource_dir.as_deref(),
+        exe.parent(),
+        #[cfg(debug_assertions)]
+        Some(std::path::Path::new(env!("CARGO_MANIFEST_DIR"))),
+    ];
+    for directory in directories.into_iter().flatten() {
+        let library = directory.join("pdfium").join(PDFIUM_LIBRARY);
+        if library.is_file() {
+            return init_pdfium(&library);
+        }
+    }
+    Err(format!(
+        "Missing {PDFIUM_LIBRARY}. Reinstall the app or run scripts/fetch_pdfium.py before building from source."
+    ))
+}
+
+#[cfg(feature = "desktop")]
+fn initialize_desktop_renderer(context: &tauri::Context<tauri::Wry>) -> Result<(), String> {
+    initialize_renderer(
+        tauri::utils::platform::resource_dir(context.package_info(), &Default::default()).ok(),
+    )
+}
 
 #[derive(Debug, PartialEq)]
 enum Mode {
@@ -22,7 +60,10 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Mode, String> 
         [flag, path] if flag == "--check" && !path.is_empty() => {
             Ok(Mode::Check(PathBuf::from(path)))
         }
-        [path] if !path.is_empty() && !path.to_string_lossy().starts_with('-') => {
+        [flag, path] if flag == "--" && !path.is_empty() => {
+            Ok(Mode::Desktop(Some(PathBuf::from(path))))
+        }
+        [path] if !path.is_empty() && !path.as_encoded_bytes().starts_with(b"-") => {
             Ok(Mode::Desktop(Some(PathBuf::from(path))))
         }
         _ => Err(format!(
@@ -35,6 +76,10 @@ fn run(mode: Mode) -> Result<(), String> {
     match mode {
         Mode::Help => println!("{USAGE}"),
         Mode::Check(path) => {
+            #[cfg(feature = "desktop")]
+            initialize_desktop_renderer(&desktop_context())?;
+            #[cfg(not(feature = "desktop"))]
+            initialize_renderer(None)?;
             let document = PdfDocument::open(&path)?;
             let png = document.render_png(1)?;
             let pages = document.pages();
@@ -48,7 +93,11 @@ fn run(mode: Mode) -> Result<(), String> {
         }
         Mode::Desktop(path) => {
             #[cfg(feature = "desktop")]
-            desktop::run(path)?;
+            {
+                let context = desktop_context();
+                initialize_desktop_renderer(&context)?;
+                desktop::run(path, context)?;
+            }
             #[cfg(not(feature = "desktop"))]
             {
                 let _ = path;
@@ -90,6 +139,15 @@ mod tests {
         );
         assert_eq!(parse(&["--help"]), Ok(Mode::Help));
         assert_eq!(parse(&["-h"]), Ok(Mode::Help));
+    }
+
+    #[test]
+    fn accepts_paths_verbatim_after_separator() {
+        let path = OsString::from("-résumé with spaces.pdf");
+        assert_eq!(
+            parse_args([OsString::from("--"), path.clone()]),
+            Ok(Mode::Desktop(Some(path.into())))
+        );
     }
 
     #[test]

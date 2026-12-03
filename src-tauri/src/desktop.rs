@@ -97,7 +97,7 @@ async fn open_path(app: tauri::AppHandle, opening: Opening, path: PathBuf) -> Re
     tauri::async_runtime::spawn_blocking(move || {
         let document = PdfDocument::open(&path)?;
         document.render_png(1)?;
-        // Session owns the atomic sidecar/deck commit; PDF subprocesses stay outside its lock.
+        // Probe the renderer before taking the session lock and committing the deck.
         opening
             .0
             .session
@@ -272,7 +272,7 @@ fn audience_window(
     displays.action(&app, &action)
 }
 
-pub fn run(path: Option<PathBuf>) -> Result<(), String> {
+pub fn run(path: Option<PathBuf>, context: tauri::Context<tauri::Wry>) -> Result<(), String> {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(Arc::new(Host::default()))
@@ -327,7 +327,7 @@ pub fn run(path: Option<PathBuf>) -> Result<(), String> {
             }
             Ok(())
         })
-        .build(tauri::generate_context!())
+        .build(context)
         .map_err(|error| error.to_string())?
         .run(|_app, _event| {
             #[cfg(target_os = "macos")]

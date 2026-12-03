@@ -1,37 +1,53 @@
 # pdf-presenter-next
 
-A modern PDF presenter: audience view plus presenter console (current/next slide, notes, timer).
+Present a local PDF with an audience window and a private console for the current/next slide, notes, clock, and timers. No network connection or Poppler installation needed to present.
 
-Linux proof of concept. Open a local PDF, show the audience window, and navigate from the presenter console. The audience sees only the live slide; the console shows the current/next slide, notes, wall clock, and talk and slide timers.
+## Build and run
 
-## Run on Debian 13
+Use current stable Rust and Python 3. Use Node.js 22+ for the Tauri CLI and frontend tests. Build installers on the OS and architecture they target.
 
-Use a current stable Rust toolchain. Install Poppler and the Tauri desktop dependencies:
+- **Linux:** On Debian 13 or Ubuntu 24.04, install `build-essential pkg-config libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf libglib2.0-bin`. AppImage packaging may also need FUSE 2 (`libfuse2` on Debian or `libfuse2t64` on Ubuntu 24.04).
+- **Windows x64:** Install Visual Studio Build Tools with **Desktop development with C++** (including a Windows SDK), Rust’s MSVC toolchain, and Microsoft Edge WebView2 Runtime. MSI packaging needs the Windows **VBScript** optional feature if disabled.
+- **macOS (Apple Silicon or Intel):** Install Xcode Command Line Tools (`xcode-select --install`) and use native Rust, Python and Node builds for the target architecture.
+
+From the repository root, stage PDFium for your OS and architecture, then run:
 
 ```sh
-sudo apt install build-essential pkg-config libwebkit2gtk-4.1-dev libxdo-dev poppler-utils
-cargo run --features desktop -- ./slides.pdf
+python3 -I scripts/fetch_pdfium.py  # Windows: py -3 -I scripts/fetch_pdfium.py
+cargo run --locked --features desktop -- ./slides.pdf
 ```
 
-Omit the PDF path to use the **Open PDF** picker. Select **Show audience** to open the second window. With two detected monitors it opens fullscreen on the other monitor; on one monitor it opens windowed. The console can toggle fullscreen, swap monitors when available, and black out or freeze the output.
+When switching architectures or updating the PDFium pin, remove the old `src-tauri/pdfium/` directory before restaging. The script will not overwrite a different staged library.
 
-Use the arrow keys, Page Up/Down, or a clicker that sends those keys. Home/End jump to the first/last page; `B` blacks out the audience, and `F` freezes it. The timer starts on the first forward move and can be paused or reset. Save notes explicitly per slide before closing the presenter. Notes go in a JSON sidecar (`slides.pdf.presenter.json`) beside the PDF, not into the PDF. If another program changes that file, reopen the PDF before editing again.
+Omit the PDF path to use **Open PDF** (`Ctrl+O` on Windows/Linux, `Cmd+O` on macOS). Installed apps can also open a PDF through the file manager’s **Open With** menu. Quote paths containing spaces. For a filename starting with `-`, pass `--` before the path (e.g. `cargo run --features desktop -- -- "-deck.pdf"`).
 
-## Test without a desktop
+**Show audience** opens fullscreen on the other display when available, or windowed on a single display. Use the console to toggle audience fullscreen, swap displays, black out, or freeze the output. On Linux, compositors may restrict window placement; use an X11 session for automatic placement if it does not work on Wayland.
+
+Use arrow keys, Page Up/Down, or a clicker that sends those keys. Home/End jump to the first/last page; `B` blacks out the audience, and `F` freezes it. The timer starts on the first forward move and can be paused or reset. Save notes explicitly per slide before closing. Notes go in a JSON sidecar (`slides.pdf.presenter.json`) beside the PDF, not into the PDF. If another program changes that file, reopen the PDF before editing again.
+
+## Build installers
+
+After staging PDFium, run:
 
 ```sh
-cargo build --locked
-cargo test --locked
-cargo clippy --locked --all-targets -- -D warnings
-cargo test --locked -p presenter-core -- --ignored # real Poppler render
+npm exec --yes --package=@tauri-apps/cli@2.11.4 -- tauri build --features desktop -- --locked
+```
+
+Bundles are written to the Cargo target directory under `release/bundle`: **DEB/AppImage** on Linux, **MSI/NSIS** on Windows, **APP/DMG** on macOS. PDFium and its license are included. GitHub Actions checks and builds installers on all three platforms; `v*` tags trigger release builds. The workflow does not use publisher signing certificates or notarize macOS builds. Windows SmartScreen and macOS Gatekeeper may warn or block launch.
+
+## Verify
+
+```sh
+cargo build --locked --features desktop
+cargo test --locked --features desktop
+cargo clippy --locked --all-targets --features desktop -- -D warnings
+cargo fmt --all -- --check
 cargo run --locked -- --check ./slides.pdf
-node --test ui/tests/bridge.test.mjs # Node.js 22+
+node --test ui/tests/*.test.mjs
 ```
 
-`--check` loads the deck and notes and renders page 1 using Poppler; it does not open a window. The desktop varies with the window manager; only Linux is in scope for the POC. Password-protected PDFs are not supported.
+`--check` loads the deck and notes and renders page 1 without a window. Password-protected PDFs are not supported. The app does not prevent display sleep; adjust system settings before presenting if needed.
 
 See the [architecture and deferred features](docs/ARCHITECTURE.md) and [upstream feature inventory](FEATURES.md).
-
-## License
 
 [MIT](LICENSE)

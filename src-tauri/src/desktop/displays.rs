@@ -1,6 +1,6 @@
-use tauri::{Manager, Monitor, PhysicalPosition, PhysicalSize, WebviewWindow};
+use tauri::{Manager, Monitor, PhysicalSize, WebviewWindow};
 
-use super::platform::Fullscreen;
+use super::platform::{self, Fullscreen};
 
 #[derive(Default)]
 pub(super) struct Displays {
@@ -45,11 +45,11 @@ fn move_to(window: &WebviewWindow, monitor: &Monitor) -> tauri::Result<()> {
         monitor.scale_factor() / window.scale_factor()?,
     );
     // shortcut: Wayland controls window placement; use X11 when exact monitor placement is required.
-    window.set_position(PhysicalPosition::new(area.position.x, area.position.y))?;
-    // Size after moving so an OS DPI transition cannot scale the requested physical size twice.
-    window.set_min_size(Some(PhysicalSize::new(
-        size.width.min(800),
-        size.height.min(600),
+    platform::position(window, monitor)?;
+    let size = size.to_logical::<f64>(monitor.scale_factor());
+    window.set_min_size(Some(tauri::LogicalSize::new(
+        size.width.min(800.0),
+        size.height.min(600.0),
     )))?;
     window.set_size(size)
 }
