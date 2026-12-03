@@ -18,7 +18,7 @@ test('auto-fit uses the largest fitting size, reflows on resize, and restores ma
   });
   const limit = { value: '48', min: '12', max: '96', parentElement: {}, reportValidity: () => true };
   const fit = init(notes, toggle, [slider], limit);
-  toggle.checked = true;
+  assert.equal(toggle.checked, true);
   toggle.onchange();
   assert.equal(notes.style.fontSize, '20px');
   assert.equal(slider.disabled, true);
@@ -41,4 +41,6 @@ test('auto-fit uses the largest fitting size, reflows on resize, and restores ma
   toggle.onchange();
   assert.equal(notes.style.fontSize, '');
   assert.equal(slider.disabled, false);
+  init(notes, toggle, [slider], limit);
+  assert.equal(toggle.checked, false);
 });

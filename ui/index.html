@@ -84,7 +84,7 @@
       </div>
       <div id="outline" class="controls" hidden>
         <label for="outline-list">PDF bookmarks</label>
-        <select id="outline-list" size="6" disabled></select>
+        <select id="outline-list" disabled></select>
         <button id="outline-jump" type="button" disabled>Jump to bookmark</button>
         <span id="outline-status" role="status"></span>
       </div>
@@ -109,40 +109,39 @@
       <button id="open-empty" class="primary" type="button">Open PDF</button>
       <p class="detail">Password-protected PDFs are not supported.</p>
     </section>
-    <div id="focus-rail"></div>
-    <figure class="current" data-widget="current">
-      <figcaption id="current-label">Current slide · Private preview</figcaption>
-      <div class="frame"><img id="current" alt="Current slide" hidden><span id="current-placeholder">No deck</span></div>
-      <p id="current-cue" class="state-chip"></p>
-    </figure>
-    <figure class="next" data-widget="next">
-      <figcaption id="next-label">Next slide · Private preview</figcaption>
-      <div class="frame"><img id="next" alt="Next slide" hidden><span id="next-placeholder">No slide</span></div>
-    </figure>
-    <section class="timing" data-widget="timing">
-      <h2>Timing</h2>
-      <dl>
-        <div><dt>Elapsed</dt><dd id="elapsed">00:00</dd><dd id="elapsed-pace" class="pace-detail"></dd></div>
-        <div><dt>Remaining</dt><dd id="remaining">20:00</dd></div>
-        <div><dt>Current slide</dt><dd id="slide-time">00:00</dd><dd id="slide-time-pace" class="pace-detail"></dd></div>
-        <div><dt>Slide time left</dt><dd id="slide-remaining">—</dd></div>
-      </dl>
-    </section>
-    <section class="notes" data-widget="notes">
-      <div class="panel-head">
-        <h2><label for="notes">Speaker notes</label></h2>
-        <span id="notes-slide" class="detail">Private</span>
-        <label class="font-control">Text size <input id="font" type="range" min="12" max="48" value="20"><span id="font-value">20 px</span></label>
-        <label class="detail"><input id="notes-auto-fit" type="checkbox"> Auto-fit notes</label>
-        <label class="detail" id="notes-max-control" hidden>Max font <input id="notes-max-font" type="number" min="12" max="96" step="1" value="48" required> px</label>
-      </div>
-      <textarea id="notes" rows="6" disabled></textarea>
-      <div class="controls">
-        <button id="save-note" class="primary" type="button" disabled>Save notes</button>
-        <button id="import-notes" type="button" disabled>Import notes…</button>
-        <span id="note-status" class="detail" role="status"></span>
-      </div>
-    </section>
+    <div id="workspace">
+      <div id="focus-rail"></div>
+      <figure class="current" data-widget="current">
+        <figcaption id="current-label">Current slide · Private preview</figcaption>
+        <div class="frame"><img id="current" alt="Current slide" hidden><span id="current-placeholder">No deck</span></div>
+        <p id="current-cue" class="state-chip"></p>
+      </figure>
+      <figure class="next" data-widget="next">
+        <figcaption id="next-label">Next slide · Private preview</figcaption>
+        <div class="frame"><img id="next" alt="Next slide" hidden><span id="next-placeholder">No slide</span></div>
+      </figure>
+      <section class="timing" data-widget="timing">
+        <h2>Timing</h2>
+        <dl>
+          <div><dt>Elapsed</dt><dd id="elapsed">00:00</dd><dd id="elapsed-pace" class="pace-detail"></dd></div>
+          <div><dt>Remaining</dt><dd id="remaining">20:00</dd></div>
+          <div><dt>Current slide</dt><dd id="slide-time">00:00</dd><dd id="slide-time-pace" class="pace-detail"></dd></div>
+          <div><dt>Slide time left</dt><dd id="slide-remaining">—</dd></div>
+        </dl>
+      </section>
+      <section class="notes" data-widget="notes">
+        <div class="panel-head">
+          <h2><label for="notes">Speaker notes</label></h2>
+          <span id="notes-slide" class="detail">Private</span>
+        </div>
+        <textarea id="notes" rows="6" disabled></textarea>
+        <div class="controls">
+          <button id="save-note" class="primary" type="button" disabled>Save notes</button>
+          <button id="import-notes" type="button" disabled>Import notes…</button>
+          <span id="note-status" class="detail" role="status"></span>
+        </div>
+      </section>
+    </div>
   </main>
 
   <dialog id="layout-editor" aria-labelledby="layout-title">
@@ -176,7 +175,9 @@
       <div id="layout-rows"></div>
     </div>
     <div class="layout-section">
-      <label class="font-control">Notes text size <input id="layout-font" type="range" min="12" max="48" value="20"><span id="layout-font-value">20 px</span></label>
+      <label class="font-control">Text size <input id="font" type="range" min="12" max="48" value="20"><span id="font-value">20 px</span></label>
+      <label class="detail"><input id="notes-auto-fit" type="checkbox" checked> Auto-fit notes</label>
+      <label class="detail" id="notes-max-control" hidden>Max font <input id="notes-max-font" type="number" min="12" max="96" step="1" value="48" required> px</label>
       <span id="layout-live" role="status" aria-live="polite"></span>
     </div>
     <details id="shortcut-settings" class="layout-section">

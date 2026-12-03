@@ -11,7 +11,7 @@ const current = createImageSlot($('current'), report), next = createImageSlot($(
 const audienceImage = createImageSlot($('audience-image'), report);
 const drafts = new Map(), thumbnails = [];
 let state, noteKey, overviewStart = 1, opening = false, saving = false, importing = false;
-const BATCH = 12;
+const BATCH = 6;
 
 function report(error, title = 'Something went wrong', retry) {
   $('error-panel').hidden = !error;
@@ -33,7 +33,7 @@ function noteStatus(text) {
   $('note-status').dataset.state = text === 'Unsaved draft' ? 'dirty' : text === 'Saved' ? 'saved' : 'empty';
 }
 
-const fitNotes = initNotesFit($('notes'), $('notes-auto-fit'), [$('font'), $('layout-font')], $('notes-max-font'));
+const fitNotes = initNotesFit($('notes'), $('notes-auto-fit'), [$('font')], $('notes-max-font'));
 const timingWarnings = initTimingWarnings(() => { if (state) renderStatus(state, audienceImage, timingWarnings); });
 const refresh = createRefresh(() => call('get_state'), (s) => {
   const deckChanged = state?.deck_id !== s.deck_id, pageChanged = state?.page !== s.page;
@@ -80,10 +80,8 @@ const refresh = createRefresh(() => call('get_state'), (s) => {
   updateSlideTarget(s);
   if (settingsChanged) {
     $('duration').value = s.target_seconds / 60;
-    for (const id of ['font', 'layout-font']) {
-      $(id).value = s.notes_font_px;
-      setText(`${id}-value`, `${s.notes_font_px} px`);
-    }
+    $('font').value = s.notes_font_px;
+    setText('font-value', `${s.notes_font_px} px`);
     $('notes').style?.setProperty('--notes-font', `${s.notes_font_px}px`);
   }
   if (deckChanged || pageChanged || noteChanged) fitNotes();
@@ -105,7 +103,6 @@ function updateOverviewSelection() {
 function renderOverview() {
   for (const clear of thumbnails.splice(0)) void clear(null, null);
   $('thumbnails').replaceChildren();
-  $('thumbnails').scrollTop = 0;
   if (!$('overview').open || !state?.page_count) return;
   const end = Math.min(overviewStart + BATCH - 1, state.page_count);
   $('overview-range').textContent = `Slides ${overviewStart}–${end} of ${state.page_count}`;
@@ -163,10 +160,8 @@ $('pause').onclick = () => intent('toggle_timer');
 $('reset').onclick = () => intent('reset_timer');
 $('timer-auto-start').onchange = () => intent('set_timer_auto_start', { enabled: $('timer-auto-start').checked });
 $('duration').onchange = () => { if ($('duration').reportValidity() && $('duration').value) void intent('set_target', { seconds: $('duration').valueAsNumber * 60 }); };
-for (const id of ['font', 'layout-font']) {
-  $(id).oninput = () => setText(`${id}-value`, `${$(id).value} px`);
-  $(id).onchange = () => intent('set_notes_font', { pixels: $(id).valueAsNumber });
-}
+$('font').oninput = () => setText('font-value', `${$('font').value} px`);
+$('font').onchange = () => intent('set_notes_font', { pixels: $('font').valueAsNumber });
 $('notes').oninput = () => { drafts.set(noteKey, $('notes').value); noteStatus('Unsaved draft'); fitNotes(); };
 async function saveNote(deckId, page, key, text) {
   if (saving || importing || state.deck_id !== deckId) return;

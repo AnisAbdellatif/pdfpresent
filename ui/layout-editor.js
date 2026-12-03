@@ -36,9 +36,9 @@ const options = (list) => list.map(([v, t]) => `<option value="${v}">${t}</optio
 
 export function initLayoutEditor() {
   const $ = (id) => document.getElementById(id);
-  const main = document.querySelector('main'), panel = $('layout-editor'), trigger = $('layout-toggle'), list = $('layout-rows');
-  const nodes = { nav: main.querySelector(':scope > nav'), rail: $('focus-rail'), empty: $('empty-state') };
-  for (const id in NAMES) nodes[id] = main.querySelector(`[data-widget="${id}"]`);
+  const workspace = $('workspace'), panel = $('layout-editor'), trigger = $('layout-toggle'), list = $('layout-rows');
+  const nodes = { rail: $('focus-rail') };
+  for (const id in NAMES) nodes[id] = workspace.querySelector(`[data-widget="${id}"]`);
   const audienceControls = $('audience-controls');
   let layout = loadLayout();
   const fallback = isDefaultLayout(layout) ? 'standard' : 'custom';
@@ -97,8 +97,7 @@ export function initLayoutEditor() {
   function render() {
     const { preset } = view, custom = preset === 'custom', focus = preset === 'focus';
     document.body.dataset.layout = preset;
-    main.classList.toggle('custom', custom);
-    nodes.rail.hidden = custom;
+    nodes.rail.hidden = !focus;
     const button = $('audience-trigger');
     button.hidden = !focus;
     if (!focus || view.audience === 'pinned') {
@@ -113,17 +112,18 @@ export function initLayoutEditor() {
     const audienceParent = !focus ? $('nav-audience-slot') : view.audience === 'pinned' ? nodes.rail : $('audience-dialog-slot');
     const summaryParent = focus ? audienceParent : $('status-band');
     if (audienceSummary.parentElement !== summaryParent) summaryParent.prepend(audienceSummary);
-    if (audienceControls.parentElement !== audienceParent) audienceParent.append(audienceControls);
+    const controlsParent = focus && view.audience === 'popup' ? audienceParent : $('nav-audience-slot');
+    if (audienceControls.parentElement !== controlsParent) controlsParent.append(audienceControls);
     if (focus) {
       const pinned = [nodes.current, nodes.next, nodes.timing];
-      if (view.audience === 'pinned') pinned.push(audienceSummary, audienceControls);
+      if (view.audience === 'pinned') pinned.push(audienceSummary);
       place(nodes.rail, pinned);
-      place(main, [nodes.empty, nodes.rail, nodes.notes, nodes.nav]);
+      place(workspace, [nodes.rail, nodes.notes]);
     } else if (custom) {
-      place(main, [nodes.empty, nodes.nav, ...layout.map(l => nodes[l.id]), nodes.rail]);
+      place(workspace, [...layout.map(l => nodes[l.id]), nodes.rail]);
     } else {
-      place(nodes.rail, [nodes.next, nodes.timing]);
-      place(main, [nodes.empty, nodes.nav, nodes.current, nodes.rail, nodes.notes]);
+      if (nodes.timing.parentElement !== $('status-band')) $('status-band').append(nodes.timing);
+      place(workspace, [nodes.current, nodes.next, nodes.notes, nodes.rail]);
     }
     $('layout-custom').hidden = !custom;
     $('layout-placement').hidden = !focus;
@@ -132,7 +132,9 @@ export function initLayoutEditor() {
     place(list, layout.map((l) => rows.get(l.id)));
     layout.forEach((l, i) => {
       const n = nodes[l.id], row = rows.get(l.id), [up, down] = row.querySelectorAll('[data-move]');
-      n.hidden = custom && !l.visible; n.style.setProperty('--span', l.width); n.dataset.height = custom ? l.height : 'auto';
+      n.hidden = custom && !l.visible;
+      n.style.setProperty('--span', l.width);
+      n.dataset.height = custom ? l.height : 'auto';
       row.querySelector('[data-k=visible]').checked = l.visible;
       row.querySelector('[data-k=width]').value = l.width;
       row.querySelector('[data-k=height]').value = l.height;
