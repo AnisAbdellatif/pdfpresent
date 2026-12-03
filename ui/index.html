@@ -14,7 +14,7 @@
     <button id="audience-trigger" class="compact" type="button" data-mode="noslide" data-visibility="unknown" aria-haspopup="dialog" aria-expanded="false" aria-controls="audience-dialog" hidden>Audience: <span id="audience-compact">No slide</span></button>
     <button id="timer-trigger" class="compact" type="button" data-state="stopped" aria-haspopup="dialog" aria-expanded="false" aria-controls="timer-dialog">Timing: <span id="timer-compact">Stopped</span></button>
     <button id="layout-toggle" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="layout-editor">Layout</button>
-    <button id="save-project" type="button" disabled>Save Project…</button>
+    <button id="save-project" type="button" aria-keyshortcuts="Control+S" disabled>Save Project… <kbd id="save-shortcut">Ctrl+S</kbd></button>
     <span id="project-status" class="detail" role="status"></span>
     <button id="open" class="primary" type="button">Open <kbd id="open-shortcut">Ctrl+O</kbd></button>
   </header>
@@ -183,7 +183,7 @@
     </div>
     <details id="shortcut-settings" class="layout-section">
       <summary>Keyboard shortcuts</summary>
-      <p>Fixed keys (not editable): Arrow Left / Page Up for Previous, Arrow Right / Page Down / Space for Next, Home for First, End for Last, and Ctrl/Cmd+O to open a PDF or project.</p>
+      <p>Settings apply on this device. Choose None to disable a shortcut. Arrow keys, Page Up / Down, Space, Home and End still work for clickers.</p>
       <div class="controls">
         <label for="shortcut-previous">Previous</label><select id="shortcut-previous" data-action="previous"></select>
         <label for="shortcut-next">Next</label><select id="shortcut-next" data-action="next"></select>
@@ -191,6 +191,16 @@
         <label for="shortcut-last">Last</label><select id="shortcut-last" data-action="last"></select>
         <label for="shortcut-blank">Black screen</label><select id="shortcut-blank" data-action="toggle_blank"></select>
         <label for="shortcut-freeze">Freeze slide</label><select id="shortcut-freeze" data-action="toggle_freeze"></select>
+        <label for="shortcut-open">Open</label><select id="shortcut-open" data-action="open"></select>
+        <label for="shortcut-save">Save Project</label><select id="shortcut-save" data-action="save_project"></select>
+        <label for="shortcut-back">Back to previous slide</label><select id="shortcut-back" data-action="back"></select>
+        <label for="shortcut-overview">Slide overview</label><select id="shortcut-overview" data-action="overview"></select>
+        <label for="shortcut-outline">PDF outline</label><select id="shortcut-outline" data-action="outline"></select>
+        <label for="shortcut-timer">Start / pause / resume timer</label><select id="shortcut-timer" data-action="toggle_timer"></select>
+        <label for="shortcut-timer-reset">Reset timer</label><select id="shortcut-timer-reset" data-action="reset_timer"></select>
+        <label for="shortcut-audience">Show / hide audience</label><select id="shortcut-audience" data-action="audience_toggle"></select>
+        <label for="shortcut-fullscreen">Toggle audience fullscreen</label><select id="shortcut-fullscreen" data-action="audience_fullscreen"></select>
+        <label for="shortcut-swap">Swap displays</label><select id="shortcut-swap" data-action="audience_swap"></select>
         <button id="shortcut-reset" type="button">Reset shortcuts</button>
         <span role="status"></span>
       </div>

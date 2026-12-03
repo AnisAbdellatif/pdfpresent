@@ -1,7 +1,7 @@
 import { call, subscribe, createImageSlot, createRefresh } from './bridge.js';
 import { initLayoutEditor, dialogControls } from './layout-editor.js';
 import { fmt, initTimingWarnings, renderStatus, setText } from './presenter-status.js';
-import { initShortcuts } from './shortcuts.js';
+import { fileShortcutLabel, initShortcuts } from './shortcuts.js';
 import { initSlideTarget } from './slide-target.js';
 import { initPdfNavigation } from './pdf-navigation.js';
 import { initNotesFit } from './notes-fit.js';
@@ -248,16 +248,35 @@ $('overview').addEventListener('close', renderOverview);
 $('overview-previous').onclick = () => { overviewStart -= BATCH; renderOverview(); };
 $('overview-next').onclick = () => { overviewStart += BATCH; renderOverview(); };
 
-const shortcutAction = initShortcuts($('shortcut-settings'));
 const mac = /Mac/.test(navigator.userAgentData?.platform ?? navigator.platform);
-setText('open-shortcut', mac ? '⌘O' : 'Ctrl+O');
+const fileButtons = { open: 'open', save_project: 'save-project' };
+const presentationButtons = {
+  back: 'back', overview: 'overview-toggle', outline: 'outline-toggle',
+  toggle_timer: 'pause', reset_timer: 'reset',
+  audience_toggle: 'audience-toggle', audience_fullscreen: 'audience-fullscreen', audience_swap: 'audience-swap',
+};
+const repeatableShortcuts = ['previous', 'next', 'first', 'last'];
+const shortcutAction = initShortcuts($('shortcut-settings'), undefined, mac, bindings => {
+  for (const [action, label] of [['open', 'open-shortcut'], ['save_project', 'save-shortcut']]) {
+    const key = bindings[action];
+    setText(label, fileShortcutLabel(key, mac));
+    $(label).hidden = !key;
+    const button = $(fileButtons[action]);
+    if (key) button.setAttribute('aria-keyshortcuts', `${mac ? 'Meta' : 'Control'}+${key.toUpperCase()}`);
+    else button.removeAttribute('aria-keyshortcuts');
+  }
+});
 window.addEventListener('keydown', (event) => {
   if ($('discard-dialog').open || $('overview').open || $('layout-editor').open) return;
-  if (!event.defaultPrevented && !event.altKey && !event.shiftKey &&
-      (mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey) && event.key.toLowerCase() === 'o') {
-    event.preventDefault();
-    if (!event.repeat) $('open').click();
-    return;
+  if (!event.defaultPrevented && !event.isComposing && !event.altKey && !event.shiftKey &&
+      (mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)) {
+    const action = shortcutAction(event.key, true);
+    if (action) {
+      const button = $(fileButtons[action]);
+      event.preventDefault();
+      if (!event.repeat && !button.disabled) button.click();
+      return;
+    }
   }
   if (event.altKey || event.ctrlKey || event.metaKey || event.defaultPrevented || event.isComposing || !state?.page ||
       (event.shiftKey && !/^[a-z]$/i.test(event.key)) ||
@@ -266,8 +285,9 @@ window.addEventListener('keydown', (event) => {
   const action = shortcutAction(event.key);
   if (!action) return;
   event.preventDefault();
-  if (event.repeat && (action === 'toggle_blank' || action === 'toggle_freeze')) return;
-  if (action === 'first' || action === 'last') void intent('jump', { page: action === 'first' ? 1 : state.page_count });
+  if (event.repeat && !repeatableShortcuts.includes(action)) return;
+  if (Object.hasOwn(presentationButtons, action)) $(presentationButtons[action]).click();
+  else if (action === 'first' || action === 'last') void intent('jump', { page: action === 'first' ? 1 : state.page_count });
   else void intent(action);
 });
 initLayoutEditor();

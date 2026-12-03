@@ -3,13 +3,15 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import vm from 'node:vm';
 
-const source = (await readFile(new URL('../presenter.js', import.meta.url), 'utf8')).replace(/^import .*;\n/gm, '');
+const source = (await readFile(new URL('../presenter.js', import.meta.url), 'utf8')).replace(/^import .*;\r?\n/gm, '');
+const shortcutsSource = await readFile(new URL('../shortcuts.js', import.meta.url), 'utf8');
+const { defaultShortcuts, fileShortcutLabel } = await import(`data:text/javascript,${encodeURIComponent(shortcutsSource)}`);
 function presenter(platform, invoke, initial = {}) {
   const elements = new Map(), calls = [], handlers = {}, events = {};
   let currentState = { deck_id: 1, page: 7, ...initial }, renderState;
   const element = id => {
     if (!elements.has(id)) elements.set(id, {
-      value: '', dataset: {}, setAttribute() {}, click() { return this.onclick(); },
+      value: '', dataset: {}, setAttribute() {}, removeAttribute() {}, click() { return this.onclick(); },
       addEventListener(name, fn) { this[`on${name}`] = fn; },
       showModal() { this.open = true; },
       close(value) { this.open = false; this.returnValue = value; this.onclose(); },
@@ -24,7 +26,12 @@ function presenter(platform, invoke, initial = {}) {
     subscribe: (handler, event = 'presentation-changed') => { events[event] = handler; return Promise.resolve(); },
     createImageSlot: () => () => {}, createRefresh: (_, render) => { renderState = render; return async () => render(currentState); },
     initLayoutEditor() {}, initNotesFit: () => () => {}, initTimingWarnings() {}, renderStatus() {}, setInterval() {}, console,
-    initShortcuts: () => () => null,
+    fileShortcutLabel,
+    initShortcuts: (_, storage, mac, changed) => {
+      const bindings = { ...defaultShortcuts(), ...initial.bindings };
+      changed(bindings);
+      return (key, modified) => modified && (['open', 'save_project'].find(action => bindings[action] === key.toLowerCase()) ?? null);
+    },
     initSlideTarget: () => () => {},
     initPdfNavigation: () => () => {},
   });
@@ -50,6 +57,39 @@ test('native open shortcut uses platform modifier even when typing or no deck is
     assert.equal(ui.key().prevented, undefined);
     assert.deepEqual(ui.calls, ['open_pdf']);
   }
+});
+
+test('project save shortcut works while editing notes with the platform modifier', async () => {
+  for (const [platform, modifier, other, label] of [
+    ['MacIntel', 'metaKey', 'ctrlKey', '⌘S'],
+    ['Win32', 'ctrlKey', 'metaKey', 'Ctrl+S'],
+    ['Linux', 'ctrlKey', 'metaKey', 'Ctrl+S'],
+  ]) {
+    const ui = presenter(platform);
+    await tick();
+    assert.equal(ui.element('save-shortcut').textContent, label);
+    const key = { key: 's', [modifier]: true };
+    ui.key({ key: 's', [other]: true });
+    ui.key({ ...key, repeat: true });
+    ui.key({ ...key, shiftKey: true });
+    ui.key({ ...key, isComposing: true });
+    assert.deepEqual(ui.calls, []);
+    draft(ui, 'draft');
+    assert.equal(ui.key(key).prevented, true);
+    assert.deepEqual(ui.calls, ['save_project']);
+  }
+});
+
+test('presenter uses the remapped file shortcut and hides a disabled shortcut', async () => {
+  const ui = presenter('MacIntel', undefined, { bindings: { open: '', save_project: 'j' } });
+  await tick();
+  assert.equal(ui.element('open-shortcut').hidden, true);
+  assert.equal(ui.element('save-shortcut').textContent, '⌘J');
+  ui.key({ key: 'o', metaKey: true });
+  ui.key({ key: 's', metaKey: true });
+  assert.deepEqual(ui.calls, []);
+  assert.equal(ui.key({ key: 'j', metaKey: true }).prevented, true);
+  assert.deepEqual(ui.calls, ['save_project']);
 });
 
 test('open shortcut confirms unsaved drafts before opening a file', async () => {
