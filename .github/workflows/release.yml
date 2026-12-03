@@ -10,7 +10,7 @@ on:
 permissions: {}
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release  # global: tagged releases serialize (shared gh-pages, feeds)
   cancel-in-progress: false
 
 jobs:
@@ -69,6 +69,8 @@ jobs:
   feed:
     # Builds and verifies the update feeds after the whole matrix; the dry run exercises it too.
     needs: [plan, build]
+    # Same gate as the signed builds in native.yml: other refs build unsigned (no .sig, no release environment).
+    if: github.ref_type == 'tag' || github.ref_name == 'dev'
     runs-on: ubuntu-24.04
     # The apt/rpm repository GPG key lives in the release environment.
     environment: release
@@ -96,20 +98,32 @@ jobs:
           set -euo pipefail
           # The beta feed also carries stables; a feed never moves back to an older version.
           channels=(beta); [ "$PRERELEASE" = true ] || channels+=(stable)
+          repo_channels=()
           for channel in "${channels[@]}"; do
-            curl -fsSL "$SITE/$channel/latest.json" -o existing.json || rm -f existing.json
+            # 200: guard against it; 404: no feed yet; anything else must not silently skip the guard.
+            code=$(curl -sSL -o existing.json -w '%{http_code}' "$SITE/$channel/latest.json") ||
+              { echo "::error::cannot fetch the $channel feed" >&2; exit 1; }
+            case $code in
+              200) ;;
+              404) rm -f existing.json ;;
+              *) echo "::error::the $channel feed returned HTTP $code" >&2; exit 1 ;;
+            esac
             python3 -I scripts/build-updater-feed.py --dist dist --version "$VERSION" --tag "$TAG" \
               --repo "$REPO" --out "feed/$channel/latest.json" --keep-if-newer existing.json
             rm -f existing.json
+            # An unwritten feed means the published one is newer: leave that channel's apt/rpm repo alone too.
+            [ -e "feed/$channel/latest.json" ] && repo_channels+=("$channel")
           done
+          echo "REPO_CHANNELS=${repo_channels[*]-}" >> "$GITHUB_ENV"
       - name: Build signed apt and rpm repositories
         env:
-          PRERELEASE: ${{ needs.plan.outputs.prerelease }}
+          # A real release must not skip signing silently (a dry run may).
+          REQUIRE_REPO_SIGNING: ${{ github.ref_type == 'tag' && '1' || '' }}
           REPO_GPG_PRIVATE_KEY: ${{ secrets.LINUX_REPO_GPG_PRIVATE_KEY }}
           REPO_GPG_PASSPHRASE: ${{ secrets.LINUX_REPO_GPG_PASSPHRASE }}
         run: |
-          channels=(beta); [ "$PRERELEASE" = true ] || channels+=(stable)
-          scripts/build-linux-repos.sh dist feed "${channels[@]}"
+          # shellcheck disable=SC2086
+          scripts/build-linux-repos.sh dist feed $REPO_CHANNELS
       - uses: actions/upload-artifact@v4
         with:
           name: updater-feed
