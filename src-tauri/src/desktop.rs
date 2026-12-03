@@ -12,6 +12,9 @@ use serde::Serialize;
 use tauri::{Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_dialog::DialogExt;
 
+mod displays;
+mod platform;
+
 #[derive(Default)]
 struct Host {
     session: Mutex<Session>,
@@ -121,6 +124,7 @@ async fn open_pdf(
         picker_app
             .dialog()
             .file()
+            .set_parent(&window)
             .add_filter("PDF document", &["pdf"])
             .blocking_pick_file()
     })
@@ -131,6 +135,66 @@ async fn open_pdf(
         open_path(app, opening, path).await?;
     }
     Ok(())
+}
+
+#[cfg(target_os = "macos")]
+fn open_received(app: &tauri::AppHandle, urls: Vec<tauri::Url>) {
+    use tauri_plugin_dialog::{MessageDialogButtons, MessageDialogKind};
+
+    let app = app.clone();
+    let host = app.state::<Shared>().inner().clone();
+    let opening = Opening::begin(host);
+    tauri::async_runtime::spawn(async move {
+        let error_app = app.clone();
+        let result = async {
+            let opening = opening?;
+            if urls.len() != 1 {
+                return Err("Open one PDF at a time.".to_string());
+            }
+            let path = urls[0].to_file_path().map_err(|_| "Only local PDF files can be opened.".to_string())?;
+            let check_app = app.clone();
+            let host = opening.0.clone();
+            let selected = tauri::async_runtime::spawn_blocking(move || -> Result<Option<PathBuf>, String> {
+                let path = path.canonicalize().map_err(|error| error.to_string())?;
+                let loaded = {
+                    let session = host.session.lock().map_err(|_| "Session lock failed.")?;
+                    if let Some(deck_id) = session.audience().deck_id {
+                        if session.document(deck_id)?.path() == path {
+                            return Ok(None);
+                        }
+                        true
+                    } else { false }
+                };
+                let presenter = check_app.get_webview_window("presenter").ok_or("Presenter window is unavailable.")?;
+                if loaded && !check_app.dialog()
+                    .message("Open another PDF and discard any unsaved notes? Cancel to save your notes first.")
+                    .title("Open PDF")
+                    .parent(&presenter)
+                    .kind(MessageDialogKind::Warning)
+                    .buttons(MessageDialogButtons::OkCancel)
+                    .blocking_show()
+                {
+                    return Ok(None);
+                }
+                Ok(Some(path))
+            }).await.map_err(|error| error.to_string())??;
+            if let Some(path) = selected {
+                open_path(app, opening, path).await?;
+            }
+            Ok::<(), String>(())
+        }.await;
+        if let Err(error) = result {
+            let mut dialog = error_app
+                .dialog()
+                .message(error)
+                .title("Could not open PDF")
+                .kind(MessageDialogKind::Error);
+            if let Some(presenter) = error_app.get_webview_window("presenter") {
+                dialog = dialog.parent(&presenter);
+            }
+            dialog.show(|_| {});
+        }
+    });
 }
 
 #[tauri::command]
@@ -197,131 +261,22 @@ async fn render_slide(
     Ok(tauri::ipc::Response::new(png))
 }
 
-fn windows(app: &tauri::AppHandle) -> Result<(WebviewWindow, WebviewWindow), String> {
-    Ok((
-        app.get_webview_window("presenter")
-            .ok_or("Presenter window is unavailable.")?,
-        app.get_webview_window("audience")
-            .ok_or("Audience window is unavailable.")?,
-    ))
-}
-
-fn same_monitor(left: &tauri::Monitor, right: &tauri::Monitor) -> bool {
-    left.position() == right.position()
-        && left.size() == right.size()
-        && left.name() == right.name()
-}
-
-fn show_audience(presenter: &WebviewWindow, audience: &WebviewWindow) -> Result<(), String> {
-    let current = presenter
-        .current_monitor()
-        .map_err(|error| error.to_string())?;
-    let monitors = presenter
-        .available_monitors()
-        .map_err(|error| error.to_string())?;
-    let other = current.as_ref().and_then(|current| {
-        monitors
-            .iter()
-            .find(|monitor| !same_monitor(monitor, current))
-    });
-    audience
-        .set_fullscreen(false)
-        .map_err(|error| error.to_string())?;
-    if let Some(monitor) = other {
-        audience
-            .set_position(*monitor.position())
-            .map_err(|error| error.to_string())?;
-        audience
-            .set_fullscreen(true)
-            .map_err(|error| error.to_string())?;
-    } else if let Some(monitor) = current.as_ref().or(monitors.first()) {
-        audience
-            .set_position(*monitor.position())
-            .map_err(|error| error.to_string())?;
-    }
-    audience.show().map_err(|error| error.to_string())?;
-    presenter.set_focus().map_err(|error| error.to_string())
-}
-
 #[tauri::command]
 fn audience_window(
     window: WebviewWindow,
     app: tauri::AppHandle,
+    displays: tauri::State<'_, displays::Displays>,
     action: String,
 ) -> Result<(), String> {
     presenter_only(window.label())?;
-    let (presenter, audience) = windows(&app)?;
-    let result: tauri::Result<()> = match action.as_str() {
-        "toggle" => {
-            if audience.is_visible().map_err(|error| error.to_string())? {
-                audience.hide()
-            } else {
-                return show_audience(&presenter, &audience);
-            }
-        }
-        "fullscreen" => audience.set_fullscreen(
-            !audience
-                .is_fullscreen()
-                .map_err(|error| error.to_string())?,
-        ),
-        "swap" => {
-            let monitors = presenter
-                .available_monitors()
-                .map_err(|error| error.to_string())?;
-            if monitors.len() < 2 {
-                return Err("Swapping displays requires at least two monitors.".into());
-            }
-            let presenter_monitor = presenter
-                .current_monitor()
-                .map_err(|error| error.to_string())?
-                .ok_or("Presenter monitor is unavailable.")?;
-            let audience_monitor = audience
-                .current_monitor()
-                .map_err(|error| error.to_string())?
-                .ok_or("Audience monitor is unavailable.")?;
-            let target = if same_monitor(&presenter_monitor, &audience_monitor) {
-                monitors
-                    .iter()
-                    .find(|monitor| !same_monitor(monitor, &presenter_monitor))
-                    .ok_or("No second monitor is available.")?
-            } else {
-                &audience_monitor
-            };
-            let presenter_fullscreen = presenter
-                .is_fullscreen()
-                .map_err(|error| error.to_string())?;
-            let audience_fullscreen = audience
-                .is_fullscreen()
-                .map_err(|error| error.to_string())?;
-            presenter
-                .set_fullscreen(false)
-                .map_err(|error| error.to_string())?;
-            audience
-                .set_fullscreen(false)
-                .map_err(|error| error.to_string())?;
-            presenter
-                .set_position(*target.position())
-                .map_err(|error| error.to_string())?;
-            audience
-                .set_position(*presenter_monitor.position())
-                .map_err(|error| error.to_string())?;
-            presenter
-                .set_fullscreen(presenter_fullscreen)
-                .map_err(|error| error.to_string())?;
-            audience
-                .set_fullscreen(audience_fullscreen)
-                .map_err(|error| error.to_string())?;
-            presenter.set_focus()
-        }
-        _ => return Err("Unknown audience action; use toggle, fullscreen, or swap.".into()),
-    };
-    result.map_err(|error| error.to_string())
+    displays.action(&app, &action)
 }
 
 pub fn run(path: Option<PathBuf>) -> Result<(), String> {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(Arc::new(Host::default()))
+        .manage(displays::Displays::default())
         .on_window_event(|window, event| {
             if window.label() == "presenter"
                 && matches!(event, tauri::WindowEvent::CloseRequested { .. })
@@ -348,7 +303,11 @@ pub fn run(path: Option<PathBuf>) -> Result<(), String> {
             audience.on_window_event(move |event| {
                 if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                     api.prevent_close();
-                    if let Err(error) = hidden.hide() {
+                    if let Err(error) = hidden
+                        .app_handle()
+                        .state::<displays::Displays>()
+                        .hide(&hidden)
+                    {
                         eprintln!("Could not hide audience: {error}");
                     }
                 }
@@ -368,8 +327,15 @@ pub fn run(path: Option<PathBuf>) -> Result<(), String> {
             }
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .map_err(|error| error.to_string())
+        .build(tauri::generate_context!())
+        .map_err(|error| error.to_string())?
+        .run(|_app, _event| {
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Opened { urls } = _event {
+                open_received(_app, urls);
+            }
+        });
+    Ok(())
 }
 
 #[cfg(test)]

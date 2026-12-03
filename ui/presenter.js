@@ -132,7 +132,14 @@ $('overview-previous').onclick = () => { overviewStart -= BATCH; renderOverview(
 $('overview-next').onclick = () => { overviewStart += BATCH; renderOverview(); };
 
 const keys = { ArrowLeft: 'previous', PageUp: 'previous', ArrowRight: 'next', PageDown: 'next', ' ': 'next', b: 'toggle_blank', B: 'toggle_blank', f: 'toggle_freeze', F: 'toggle_freeze' };
+const mac = /Mac/.test(navigator.userAgentData?.platform ?? navigator.platform);
 window.addEventListener('keydown', (event) => {
+  if (!event.defaultPrevented && !event.altKey && !event.shiftKey &&
+      (mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey) && event.key.toLowerCase() === 'o') {
+    event.preventDefault();
+    if (!event.repeat) $('open').click();
+    return;
+  }
   if (event.altKey || event.ctrlKey || event.metaKey || event.defaultPrevented || !state?.page ||
       event.target.closest?.('input, textarea, select, [contenteditable]') ||
       (event.key === ' ' && event.target.closest?.('button'))) return;
