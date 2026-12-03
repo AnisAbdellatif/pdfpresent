@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PDFPresent: present any PDF like a pro</title>
+  <meta name="description" content="Free, offline presenter app for PDF slides. Your audience sees the slides; you see the next slide, your notes and a timer. Windows, macOS and Linux.">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <style>
+    :root { --bg: #0d0e14; --panel: #171923; --line: #2a2d3d; --text: #e8e9f1; --muted: #9a9db3; --accent: #8e93f0; --accent-strong: #6c71e6; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+    a { color: var(--accent); }
+    .wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+    nav { display: flex; align-items: center; justify-content: space-between; padding: 20px 0; }
+    nav .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--text); text-decoration: none; }
+    nav .links a { color: var(--muted); text-decoration: none; margin-left: 20px; }
+    nav .links a:hover { color: var(--text); }
+    .hero { text-align: center; padding: 56px 0 32px; }
+    .hero img.logo { width: 88px; height: 88px; }
+    h1 { font-size: clamp(2.2rem, 5vw, 3.4rem); line-height: 1.15; margin: 16px 0 12px; }
+    .lead { font-size: 1.2rem; color: var(--muted); max-width: 620px; margin: 0 auto 32px; }
+    .btn { display: inline-block; padding: 14px 28px; border-radius: 10px; font-weight: 600; text-decoration: none; }
+    .btn.primary { background: var(--accent-strong); color: #fff; }
+    .btn.primary:hover { background: var(--accent); }
+    .btn.ghost { border: 1px solid var(--line); color: var(--text); margin-left: 8px; }
+    .small { font-size: .9rem; color: var(--muted); margin-top: 14px; }
+    .shot { margin: 48px auto 0; border-radius: 14px; border: 1px solid var(--line); box-shadow: 0 30px 80px rgba(0,0,0,.5); width: 100%; height: auto; display: block; }
+    section { padding: 64px 0; }
+    h2 { font-size: 1.9rem; text-align: center; margin: 0 0 36px; }
+    .grid { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+    .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 22px 24px; }
+    .card h3 { margin: 0 0 6px; font-size: 1.1rem; }
+    .card p { margin: 0; color: var(--muted); }
+    .card .icon { font-size: 1.6rem; }
+    ol.steps { counter-reset: s; list-style: none; padding: 0; max-width: 680px; margin: 0 auto; }
+    ol.steps li { counter-increment: s; position: relative; padding: 0 0 22px 56px; }
+    ol.steps li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 38px; height: 38px; border-radius: 50%; background: var(--panel); border: 1px solid var(--accent); display: grid; place-items: center; font-weight: 700; color: var(--accent); }
+    kbd { background: var(--panel); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 6px; padding: 1px 7px; font: .85em ui-monospace, monospace; }
+    .os .card { text-align: center; }
+    .os .card.mine { border-color: var(--accent); }
+    .os .card p { margin-bottom: 16px; }
+    pre { background: #0a0b10; border: 1px solid var(--line); border-radius: 10px; padding: 14px; overflow-x: auto; font-size: .85rem; text-align: left; }
+    details { max-width: 760px; margin: 24px auto 0; }
+    summary { cursor: pointer; color: var(--accent); }
+    footer { border-top: 1px solid var(--line); padding: 28px 0; color: var(--muted); font-size: .9rem; text-align: center; }
+    @media (max-width: 600px) { nav .links { display: none; } .btn.ghost { margin: 10px 0 0; } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <nav>
+      <a class="brand" href="./"><img src="icon.svg" width="32" height="32" alt="">PDFPresent</a>
+      <div class="links">
+        <a href="#features">Features</a>
+        <a href="#how">How it works</a>
+        <a href="#download">Download</a>
+        <a href="https://github.com/AnisAbdellatif/pdfpresent">GitHub</a>
+      </div>
+    </nav>
+
+    <header class="hero">
+      <img class="logo" src="icon.svg" alt="PDFPresent icon">
+      <h1>Present any PDF like a pro</h1>
+      <p class="lead">Your audience sees the slides. You see the next slide, your notes and a timer. Free, offline, for Windows, macOS and Linux.</p>
+      <a class="btn primary" id="download-btn" href="#download">Download for free</a>
+      <a class="btn ghost" href="https://github.com/AnisAbdellatif/pdfpresent">View on GitHub</a>
+      <p class="small">No account. No internet needed. Open source (MIT).</p>
+      <img class="shot" src="screenshot.png" width="1600" height="1075" alt="The presenter console: current slide, next slide, speaker notes and timers">
+    </header>
+
+    <section id="features">
+      <h2>Everything you need on stage</h2>
+      <div class="grid">
+        <div class="card"><div class="icon">🖥️</div><h3>Two screens, two views</h3><p>The projector shows the slide full screen. Your laptop shows a private console.</p></div>
+        <div class="card"><div class="icon">📝</div><h3>Speaker notes</h3><p>Write notes per slide, or import them from a text or Markdown file.</p></div>
+        <div class="card"><div class="icon">⏱️</div><h3>Timers that warn you</h3><p>Time left for the talk and each slide. Turns yellow, then red, when you run late.</p></div>
+        <div class="card"><div class="icon">🎛️</div><h3>Clickers just work</h3><p>Any clicker that sends arrow or Page Up/Down keys. Add your own shortcuts too.</p></div>
+        <div class="card"><div class="icon">📦</div><h3>One file to carry</h3><p>Save the PDF, notes and timings together in a single <code>.pdfpresent</code> file.</p></div>
+        <div class="card"><div class="icon">⬛</div><h3>Black or freeze</h3><p>Press <kbd>B</kbd> to black out the screen, <kbd>F</kbd> to freeze it while you jump around.</p></div>
+      </div>
+    </section>
+
+    <section id="how">
+      <h2>Ready in four steps</h2>
+      <ol class="steps">
+        <li><strong>Open your PDF.</strong> Menu → Open PDF, or right-click the file → Open With → PDFPresent.</li>
+        <li><strong>Plug in the projector.</strong> The slides open full screen on it automatically.</li>
+        <li><strong>Present.</strong> <kbd>→</kbd> or <kbd>Space</kbd> to go forward, <kbd>←</kbd> to go back, or use your clicker.</li>
+        <li><strong>Keep time.</strong> Start the timer in Timer settings and watch the colors.</li>
+      </ol>
+    </section>
+
+    <section id="download" class="os">
+      <h2>Download</h2>
+      <div class="grid">
+        <div class="card" data-os="win"><div class="icon">🪟</div><h3>Windows</h3><p>Installer (<code>.exe</code> or <code>.msi</code>)</p><a class="btn primary" href="https://github.com/AnisAbdellatif/pdfpresent/releases/latest">Download</a></div>
+        <div class="card" data-os="mac"><div class="icon">🍎</div><h3>macOS</h3><p>Apple Silicon and Intel (<code>.dmg</code>)</p><a class="btn primary" href="https://github.com/AnisAbdellatif/pdfpresent/releases/latest">Download</a></div>
+        <div class="card" data-os="linux"><div class="icon">🐧</div><h3>Linux</h3><p><code>.AppImage</code>, <code>.deb</code> or <code>.rpm</code></p><a class="btn primary" href="https://github.com/AnisAbdellatif/pdfpresent/releases/latest">Download</a></div>
+      </div>
+      <p class="small" style="text-align:center">The app tells you when an update is available. On Windows, SmartScreen may warn about the unsigned installer: click <em>More info → Run anyway</em>.</p>
+      <details>
+        <summary>Linux: install from a repository and get updates with your system</summary>
+        <p>Debian / Ubuntu:</p>
+<pre>sudo install -d /etc/apt/keyrings
+sudo curl -fsSL https://anisabdellatif.github.io/pdfpresent/pdfpresent.asc -o /etc/apt/keyrings/pdfpresent.asc
+echo 'deb [signed-by=/etc/apt/keyrings/pdfpresent.asc] https://anisabdellatif.github.io/pdfpresent/apt/stable ./' | sudo tee /etc/apt/sources.list.d/pdfpresent.list
+sudo apt update &amp;&amp; sudo apt install pdf-present</pre>
+        <p>Fedora / openSUSE: save as <code>/etc/yum.repos.d/pdfpresent.repo</code>, then <code>sudo dnf install pdf-present</code>.</p>
+<pre>[pdfpresent]
+name=PDFPresent
+baseurl=https://anisabdellatif.github.io/pdfpresent/rpm/stable
+enabled=1
+gpgcheck=0
+repo_gpgcheck=1
+gpgkey=https://anisabdellatif.github.io/pdfpresent/pdfpresent.asc</pre>
+        <p>For pre-releases, replace <code>stable</code> with <code>beta</code>.</p>
+      </details>
+    </section>
+  </div>
+
+  <footer>
+    <div class="wrap">PDFPresent · <a href="https://github.com/AnisAbdellatif/pdfpresent">Source on GitHub</a> · <a href="https://github.com/AnisAbdellatif/pdfpresent#how-to-use-it">User guide</a> · MIT License</div>
+  </footer>
+
+  <script>
+    // Highlight the visitor's OS and name it on the main button.
+    const ua = navigator.userAgent;
+    const os = /Windows/.test(ua) ? ['win', 'Windows'] : /Mac/.test(ua) ? ['mac', 'macOS'] : /Linux/.test(ua) && !/Android/.test(ua) ? ['linux', 'Linux'] : null;
+    if (os) {
+      document.querySelector(`[data-os="${os[0]}"]`).classList.add('mine');
+      document.getElementById('download-btn').textContent = `Download for ${os[1]}`;
+    }
+  </script>
+</body>
+</html>

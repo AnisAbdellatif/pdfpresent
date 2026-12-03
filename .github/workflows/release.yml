@@ -178,7 +178,7 @@ jobs:
           fi
           # Repos are replaced per channel so old packages do not pile up on gh-pages.
           for d in feed/apt/* feed/rpm/*; do if [ -e "$d" ]; then rm -rf "pages/${d#feed/}"; fi; done
-          cp -R feed/. pages/ && touch pages/.nojekyll
+          cp -R feed/. site/. pages/ && touch pages/.nojekyll
           git -C pages add -A
           git -C pages -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com \
             commit -m "Update feeds for $TAG" || echo "feeds unchanged"

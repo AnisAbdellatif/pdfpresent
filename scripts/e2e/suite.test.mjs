@@ -1,4 +1,4 @@
-// Drives the real presenter and audience windows. Start the app through scripts/e2e/run.mjs (or see README "Local desktop E2E").
+// Drives the real presenter and audience windows. Start the app through scripts/e2e/run.mjs (or see docs/DEVELOPMENT.md "Local desktop E2E").
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { after, before, beforeEach, describe, test } from 'node:test';
