@@ -21,6 +21,9 @@ pub enum Intent {
     ToggleFreeze,
     ToggleTimer,
     ResetTimer,
+    SetTimerAutoStart {
+        enabled: bool,
+    },
     SetTarget {
         seconds: u32,
     },
@@ -55,6 +58,7 @@ pub struct PresenterState {
     pub target_seconds: u32,
     pub timer_running: bool,
     pub timer_paused: bool,
+    pub timer_auto_start: bool,
     pub time_status: String,
 }
 
@@ -82,12 +86,14 @@ pub struct Session {
 struct Settings {
     target: u32,
     notes_font: u32,
+    timer_auto_start: bool,
 }
 impl Default for Settings {
     fn default() -> Self {
         Self {
             target: 1200,
             notes_font: 20,
+            timer_auto_start: false,
         }
     }
 }
@@ -156,7 +162,7 @@ impl Session {
                 if page != self.page {
                     self.timer.accrue(now);
                     self.timer.slide = Duration::ZERO;
-                    if page > self.page && self.timer.armed {
+                    if self.settings.timer_auto_start && page > self.page && self.timer.armed {
                         self.timer.since = Some(now);
                         self.timer.armed = false;
                     }
@@ -183,6 +189,7 @@ impl Session {
                 self.timer.armed = false;
             }
             Intent::ResetTimer => self.timer = Timer::default(),
+            Intent::SetTimerAutoStart { enabled } => self.settings.timer_auto_start = enabled,
             Intent::SetTarget { seconds } => {
                 if !(60..=86_400).contains(&seconds) {
                     return Err("Target must be 60–86400 seconds".into());
@@ -312,6 +319,7 @@ impl Session {
             target_seconds: self.settings.target,
             timer_running: self.timer.since.is_some(),
             timer_paused: !self.timer.armed && self.timer.since.is_none(),
+            timer_auto_start: self.settings.timer_auto_start,
             time_status: if remaining_seconds < 0 {
                 "over"
             } else if remaining_seconds <= 60 {
@@ -489,7 +497,11 @@ mod tests {
         session
             .apply(Intent::SetTarget { seconds: 120 }, now)
             .unwrap();
-        session.apply(Intent::Jump { page: 3 }, at(10)).unwrap();
+        session.apply(Intent::Next, at(1)).unwrap();
+        session.apply(Intent::Jump { page: 3 }, at(2)).unwrap();
+        assert_eq!(session.presenter(at(9)).elapsed_seconds, 0);
+        assert!(!session.presenter(at(9)).timer_running);
+        session.apply(Intent::ToggleTimer, at(10)).unwrap();
         assert_eq!(session.presenter(at(20)).elapsed_seconds, 10);
         assert_eq!(session.presenter(at(20)).slide_seconds, 10);
         session.apply(Intent::ToggleTimer, at(30)).unwrap();
@@ -518,7 +530,7 @@ mod tests {
         session.apply(Intent::Previous, at(200)).unwrap();
         assert!(!session.presenter(at(200)).timer_running);
         session.apply(Intent::Next, at(210)).unwrap();
-        assert_eq!(session.presenter(at(215)).elapsed_seconds, 5);
+        assert_eq!(session.presenter(at(215)).elapsed_seconds, 0);
     }
 
     #[test]
@@ -656,7 +668,12 @@ mod tests {
                 now,
             )
             .unwrap();
+        session
+            .apply(Intent::SetTimerAutoStart { enabled: true }, at(9))
+            .unwrap();
+        assert!(!session.presenter(at(9)).timer_running);
         session.apply(Intent::Next, at(10)).unwrap();
+        assert!(session.presenter(at(10)).timer_running);
         for (second, remaining) in [(14, 1), (15, 0), (16, -1)] {
             assert_eq!(
                 session.presenter(at(second)).slide_target_remaining_seconds,
@@ -694,6 +711,8 @@ mod tests {
         session.open(deck, at(30)).unwrap();
         session.apply(Intent::Next, at(31)).unwrap();
         let reopened = session.presenter(at(31));
+        assert!(reopened.timer_auto_start);
+        assert!(reopened.timer_running);
         assert_eq!(reopened.page, Some(2));
         assert_eq!(reopened.slide_target_seconds, None);
         assert_eq!(reopened.slide_target_remaining_seconds, None);

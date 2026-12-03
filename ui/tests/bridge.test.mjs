@@ -2,7 +2,10 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-const requests = [];
+const requests = [], decodes = [];
+globalThis.Image = class {
+  decode() { return new Promise(resolve => decodes.push({ src: this.src, resolve })); }
+};
 globalThis.window = { __TAURI__: {
   core: { invoke: (command, args) => new Promise(resolve => requests.push({ command, args, resolve })) },
   event: { listen: () => {} },
@@ -10,27 +13,40 @@ globalThis.window = { __TAURI__: {
 const source = await readFile(new URL('../bridge.js', import.meta.url), 'utf8');
 const { createImageSlot, createRefresh } = await import(`data:text/javascript,${encodeURIComponent(source)}`);
 
-test('deck and page changes replace images; black drops pending renders', async () => {
+test('keeps the previous slide until its replacement decodes, but blanks immediately', async () => {
   const image = { removeAttribute() { delete this.src; } };
   const show = createImageSlot(image, assert.fail);
-  const old = show(1, 1);
+  const render = async () => {
+    requests.at(-1).resolve([137, 80, 78, 71]);
+    await new Promise(setImmediate);
+    return decodes.at(-1);
+  };
+  const first = show(1, 1);
   await show(1, 1);
   assert.equal(requests.length, 1);
-  const newest = show(2, 1);
-  requests[1].resolve([137, 80, 78, 71]);
-  await newest;
-  const url = image.src;
-  assert.deepEqual([...new Uint8Array(await (await fetch(url)).arrayBuffer())], [137, 80, 78, 71]);
-  requests[0].resolve(new Uint8Array([0]));
-  await old;
-  assert.equal(image.src, url);
-  const pending = show(2, 2);
+  (await render()).resolve();
+  await first;
+  const oldUrl = image.src;
+  const next = show(1, 2);
+  assert.equal(image.src, oldUrl);
+  assert.equal(image.hidden, false);
+  const replacement = await render();
+  assert.equal(image.src, oldUrl);
+  replacement.resolve();
+  await next;
+  assert.equal(image.src, replacement.src);
+  await assert.rejects(fetch(oldUrl));
+
+  const pending = show(1, 3);
+  const stale = await render();
   await show(null, null);
-  requests[2].resolve(new Uint8Array([0]));
-  await pending;
   assert.equal(image.hidden, true);
   assert.equal(image.src, undefined);
-  await assert.rejects(fetch(url));
+  stale.resolve();
+  await pending;
+  assert.equal(image.src, undefined);
+  await assert.rejects(fetch(stale.src));
+  await assert.rejects(fetch(replacement.src));
 });
 
 test('overlapping state refreshes coalesce without losing the latest refresh', async () => {

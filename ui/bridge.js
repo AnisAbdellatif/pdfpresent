@@ -3,25 +3,39 @@ const { listen } = window.__TAURI__.event;
 export const call = (command, args) => invoke(command, args);
 export const subscribe = (handler) => listen('presentation-changed', handler);
 export function createImageSlot(image, onError = console.error) {
-  let generation = 0, url = null, key = null;
+  let generation = 0, url = null, key, displayedDeck;
   return async (deckId, page) => {
     const nextKey = deckId == null || page == null ? null : `${deckId}:${page}`;
-    if (generation && key === nextKey) return;
+    if (key === nextKey) return;
     key = nextKey;
     const request = ++generation;
-    if (url) URL.revokeObjectURL(url);
-    url = null;
-    image.removeAttribute('src');
-    image.hidden = true;
-    if (deckId == null || page == null) return;
+    if (nextKey === null || displayedDeck !== deckId) {
+      image.hidden = true;
+      image.removeAttribute('src');
+      if (url) URL.revokeObjectURL(url);
+      url = null;
+      displayedDeck = undefined;
+    }
+    if (nextKey === null) return;
+    let pendingUrl;
     try {
       const bytes = await call('render_slide', { deckId, page });
       if (request !== generation) return;
-      url = URL.createObjectURL(new Blob([Array.isArray(bytes) ? Uint8Array.from(bytes) : bytes], { type: 'image/png' }));
-      image.src = url;
+      pendingUrl = URL.createObjectURL(new Blob([Array.isArray(bytes) ? Uint8Array.from(bytes) : bytes], { type: 'image/png' }));
+      const pendingImage = new Image();
+      pendingImage.src = pendingUrl;
+      await pendingImage.decode();
+      if (request !== generation) return;
+      image.src = pendingUrl;
       image.hidden = false;
+      if (url) URL.revokeObjectURL(url);
+      url = pendingUrl;
+      displayedDeck = deckId;
+      pendingUrl = null;
     } catch (error) {
-      if (request === generation) { key = null; onError(error); }
+      if (request === generation) { key = undefined; onError(error); }
+    } finally {
+      if (pendingUrl) URL.revokeObjectURL(pendingUrl);
     }
   };
 }

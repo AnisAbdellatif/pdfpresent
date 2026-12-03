@@ -91,10 +91,11 @@ export function renderStatus(s, audienceImage, warnings = { talk: WARNING_DEFAUL
   const progress = $('time-progress');
   progress.max = s.target_seconds;
   progress.value = Math.min(s.elapsed_seconds, s.target_seconds);
-  setText('time-detail', timer === 'over' ? `Over time by ${fmt(-s.remaining_seconds)}${s.timer_paused ? ' · Paused' : ''}` : timer === 'low' ? (s.timer_paused ? 'Paused · Resume when ready' : 'Start wrapping up') : timer === 'paused' ? 'Press Resume to continue' : timer === 'stopped' ? `Target ${s.target_seconds / 60} min · Starts on the first forward move` : `Elapsed ${fmt(s.elapsed_seconds)} of ${s.target_seconds / 60} min`);
+  setText('time-detail', timer === 'over' ? `Over time by ${fmt(-s.remaining_seconds)}${s.timer_paused ? ' · Paused' : ''}` : timer === 'low' ? (s.timer_paused ? 'Paused · Resume when ready' : 'Start wrapping up') : timer === 'paused' ? 'Press Resume to continue' : timer === 'stopped' ? `Target ${s.target_seconds / 60} min · ${s.timer_auto_start ? 'Starts on the first forward move' : 'Start manually in Timing'}` : `Elapsed ${fmt(s.elapsed_seconds)} of ${s.target_seconds / 60} min`);
   setText('elapsed', fmt(s.elapsed_seconds));
   setText('remaining', remaining);
   setText('slide-time', fmt(s.slide_seconds));
+  setText('slide-remaining', s.slide_target_remaining_seconds == null ? '—' : fmt(s.slide_target_remaining_seconds));
   renderPace('elapsed', talkPace);
   renderPace('slide-time', pace(s.slide_target_remaining_seconds, s.slide_target_seconds, warnings.slide));
   setText('status', `${timer === 'low' || timer === 'over' ? timerText : `Timer ${timerText.toLowerCase()}`}${(timer === 'low' || timer === 'over') && s.timer_paused ? ' · Paused' : ''}`);

@@ -21,7 +21,7 @@ function presenter(platform, invoke) {
     dialogControls: () => ({}), fmt() {}, setText: (id, text) => { element(id).textContent = text; },
     call: async (name, args) => { calls.push(name); return invoke?.(name, args); }, subscribe: () => Promise.resolve(),
     createImageSlot: () => () => {}, createRefresh: (_, render) => async () => render({ deck_id: 1, page: 7 }),
-    initLayoutEditor() {}, initTimingWarnings() {}, renderStatus() {}, setInterval() {}, console,
+    initLayoutEditor() {}, initNotesFit: () => () => {}, initTimingWarnings() {}, renderStatus() {}, setInterval() {}, console,
     initShortcuts: () => () => null,
     initSlideTarget: () => () => {},
     initPdfNavigation: () => () => {},

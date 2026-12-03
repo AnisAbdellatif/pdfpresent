@@ -125,7 +125,7 @@
         <div><dt>Elapsed</dt><dd id="elapsed">00:00</dd><dd id="elapsed-pace" class="pace-detail"></dd></div>
         <div><dt>Remaining</dt><dd id="remaining">20:00</dd></div>
         <div><dt>Current slide</dt><dd id="slide-time">00:00</dd><dd id="slide-time-pace" class="pace-detail"></dd></div>
-        <div><dt>Local time</dt><dd id="clock">—</dd></div>
+        <div><dt>Slide time left</dt><dd id="slide-remaining">—</dd></div>
       </dl>
     </section>
     <section class="notes" data-widget="notes">
@@ -133,6 +133,8 @@
         <h2><label for="notes">Speaker notes</label></h2>
         <span id="notes-slide" class="detail">Private</span>
         <label class="font-control">Text size <input id="font" type="range" min="12" max="48" value="20"><span id="font-value">20 px</span></label>
+        <label class="detail"><input id="notes-auto-fit" type="checkbox"> Auto-fit notes</label>
+        <label class="detail" id="notes-max-control" hidden>Max font <input id="notes-max-font" type="number" min="12" max="96" step="1" value="48" required> px</label>
       </div>
       <textarea id="notes" rows="6" disabled></textarea>
       <div class="controls">
@@ -213,6 +215,7 @@
       <button id="reset" type="button">Reset</button>
     </div>
     <p id="status" data-state="stopped">Timer stopped</p>
+    <label class="detail"><input id="timer-auto-start" type="checkbox"> Start timer on first forward slide change</label>
     <fieldset id="timing-warnings">
       <legend>Warn when this much time remains</legend>
       <div class="controls">
