@@ -2,7 +2,7 @@ const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 export const call = (command, args) => invoke(command, args);
 export const subscribe = (handler, event = 'presentation-changed') => listen(event, handler);
-export function createImageSlot(image, onError = console.error) {
+export function createImageSlot(image, onError = console.error, maxSide) {
   let generation = 0, url = null, key, displayedDeck, inflight;
   return async (deckId, page) => {
     const nextKey = deckId == null || page == null ? null : `${deckId}:${page}`;
@@ -22,7 +22,7 @@ export function createImageSlot(image, onError = console.error) {
     let done, pendingUrl;
     inflight = new Promise(resolve => { done = resolve; });
     try {
-      const bytes = await call('render_slide', { deckId, page });
+      const bytes = await call('render_slide', maxSide ? { deckId, page, maxSide } : { deckId, page });
       if (request !== generation) return;
       pendingUrl = URL.createObjectURL(new Blob([Array.isArray(bytes) ? Uint8Array.from(bytes) : bytes], { type: 'image/png' }));
       const pendingImage = new Image();

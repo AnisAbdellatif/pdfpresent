@@ -67,12 +67,15 @@ export function initPdfNavigation({ call, jump }) {
   }
 
   resetOutline();
-  toggle.onclick = () => {
-    if (deckId == null) return;
-    panel.hidden = !panel.hidden;
-    toggle.setAttribute('aria-expanded', String(!panel.hidden));
-    void loadOutline();
-  };
+  function setOpen(open) {
+    panel.hidden = !open;
+    toggle.setAttribute('aria-expanded', String(open));
+    if (open) void loadOutline();
+  }
+  toggle.onclick = () => { if (deckId != null) setOpen(panel.hidden); };
+  $('outline-close').onclick = () => { setOpen(false); toggle.focus?.(); };
+  panel.onkeydown = event => { if (event.key === 'Escape') { event.stopPropagation(); $('outline-close').onclick(); } };
+  list.ondblclick = () => button.onclick();
   list.onchange = updateSelection;
   button.onclick = () => {
     const page = updateSelection();

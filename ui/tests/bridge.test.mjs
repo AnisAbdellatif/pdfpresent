@@ -77,3 +77,10 @@ test('overlapping state refreshes coalesce without losing the latest refresh', a
   await first;
   assert.deepEqual(rendered, [1, 2]);
 });
+
+test('thumbnail slots request a bounded render size; others omit it', () => {
+  const before = requests.length;
+  void createImageSlot({ removeAttribute() {} }, assert.fail, 640)(7, 1);
+  void createImageSlot({ removeAttribute() {} }, assert.fail)(7, 1);
+  assert.deepEqual(requests.slice(before).map(r => r.args), [{ deckId: 7, page: 1, maxSide: 640 }, { deckId: 7, page: 1 }]);
+});

@@ -11,8 +11,7 @@ const $ = (id) => document.getElementById(id);
 const current = createImageSlot($('current'), report), next = createImageSlot($('next'), report);
 const audienceImage = createImageSlot($('audience-image'), report);
 const drafts = new Map(), thumbnails = [];
-let state, noteKey, overviewStart = 1, opening = false, saving = false, importing = false, savingProject = false, closing = false;
-const BATCH = 6;
+let state, noteKey, thumbObserver, opening = false, saving = false, importing = false, savingProject = false, closing = false;
 
 function report(error, title = 'Something went wrong', retry) {
   $('error-panel').hidden = !error;
@@ -45,7 +44,6 @@ const refresh = createRefresh(() => call('get_state'), (s) => {
   state = s;
   if (deckChanged) {
     drafts.clear();
-    overviewStart = 1;
     setText('title', s.title || 'PDFPresent');
     $('empty-state').hidden = s.page != null;
     for (const id of ['jump', 'overview-toggle', 'first', 'last']) $(id).disabled = s.page == null;
@@ -105,14 +103,20 @@ function updateOverviewSelection() {
   }
 }
 function renderOverview() {
+  thumbObserver?.disconnect();
   for (const clear of thumbnails.splice(0)) void clear(null, null);
   $('thumbnails').replaceChildren();
   if (!$('overview').open || !state?.page_count) return;
-  const end = Math.min(overviewStart + BATCH - 1, state.page_count);
-  $('overview-range').textContent = `Slides ${overviewStart}–${end} of ${state.page_count}`;
-  $('overview-previous').disabled = overviewStart === 1;
-  $('overview-next').disabled = end === state.page_count;
-  for (let page = overviewStart; page <= end; page++) {
+  $('overview-range').textContent = `${state.page_count} slides`;
+  // Each slide is a full-size render, so only thumbnails near the viewport are loaded; others are released.
+  const slots = new Map();
+  thumbObserver = new IntersectionObserver(entries => {
+    for (const { target, isIntersecting } of entries) {
+      const slot = slots.get(target);
+      void (isIntersecting ? slot(state.deck_id, Number(target.dataset.page)) : slot(null, null));
+    }
+  }, { root: $('thumbnails'), rootMargin: '50% 0px' });
+  for (let page = 1; page <= state.page_count; page++) {
     const button = document.createElement('button'), img = document.createElement('img');
     button.type = 'button'; button.dataset.page = page;
     img.alt = ''; img.hidden = true;
@@ -122,11 +126,13 @@ function renderOverview() {
     button.append(frame, `Slide ${page}`, badge);
     button.onclick = () => intent('jump', { page });
     $('thumbnails').append(button);
-    const slot = createImageSlot(img, report);
+    const slot = createImageSlot(img, report, 640);
+    slots.set(button, slot);
     thumbnails.push(slot);
-    void slot(state.deck_id, page);
+    thumbObserver.observe(button);
   }
   updateOverviewSelection();
+  $('thumbnails').querySelector('[aria-current=page]')?.scrollIntoView({ block: 'center' });
 }
 
 function confirmDiscard(close = false) {
@@ -251,19 +257,16 @@ $('import-notes').onclick = () => importSlideData('notes', 'notes');
 $('import-targets').onclick = () => importSlideData('slide_targets', 'slide targets');
 const overview = dialogControls($('overview'), $('overview-toggle'), $('overview-close'));
 $('overview-toggle').onclick = () => {
-  overviewStart = Math.floor((state.page - 1) / BATCH) * BATCH + 1;
   overview.open(true);
   renderOverview();
 };
 $('overview').addEventListener('close', renderOverview);
-$('overview-previous').onclick = () => { overviewStart -= BATCH; renderOverview(); };
-$('overview-next').onclick = () => { overviewStart += BATCH; renderOverview(); };
 
 // Top-bar menus: one open at a time; an item click, outside click or Escape closes them.
 const menus = [...document.querySelectorAll('details.menu')];
 for (const m of menus) m.ontoggle = () => { if (m.open) for (const o of menus) if (o !== m) o.open = false; };
 window.addEventListener('click', (e) => {
-  for (const m of menus) if (m.open && (!m.contains(e.target) || e.target.closest('.menu-list button'))) m.open = false;
+  for (const m of menus) if (m.open && (!m.contains(e.target) || e.target.closest('.menu-list > button'))) m.open = false;
 });
 window.addEventListener('keydown', (e) => {
   const m = menus.find((m) => m.open);
@@ -286,6 +289,7 @@ const shortcutAction = initShortcuts($('shortcut-settings'), undefined, mac, und
     const key = bindings[action];
     setText(label, fileShortcutLabel(key, mac));
     $(label).hidden = !key;
+    if (action === 'open') { setText('open-empty-shortcut', fileShortcutLabel(key, mac)); $('open-empty-shortcut').hidden = !key; }
     const button = $(fileButtons[action]);
     if (key) button.setAttribute('aria-keyshortcuts', key.replace('Ctrl', 'Control'));
     else button.removeAttribute('aria-keyshortcuts');
