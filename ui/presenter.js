@@ -11,7 +11,7 @@ const $ = (id) => document.getElementById(id);
 const current = createImageSlot($('current'), report), next = createImageSlot($('next'), report);
 const audienceImage = createImageSlot($('audience-image'), report);
 const drafts = new Map(), thumbnails = [];
-let state, noteKey, thumbObserver, opening = false, saving = false, importing = false, savingProject = false, closing = false, showing = false;
+let state, noteKey, thumbObserver, opening = false, saving = false, importing = false, savingProject = false, closing = false, closeQueued = false, showing = false;
 
 function report(error, title = 'Something went wrong', retry) {
   $('error-panel').hidden = !error;
@@ -30,6 +30,7 @@ function updateImportControls() {
   $('save-project').disabled = noDeck || saving || importing || savingProject || opening || closing;
   $('open').disabled = saving || importing || savingProject || opening || closing;
   $('audience-show-black').disabled = state?.audience_visible !== false || showing || savingProject;
+  if (closeQueued && !(opening || saving || importing || savingProject)) { closeQueued = false; void requestClose(); }
 }
 function noteStatus(text) {
   setText('note-status', text);
@@ -137,10 +138,10 @@ function renderOverview() {
   $('thumbnails').querySelector('[aria-current=page]')?.scrollIntoView({ block: 'center' });
 }
 
-function confirmDiscard(close = false) {
+function confirmDiscard(close = false, verb = close ? 'close' : 'open') {
   const pages = Array.from(drafts.keys(), key => Number(key.split(':')[1])).sort((a, b) => a - b);
-  setText('discard-title', close ? 'Discard changes and close?' : 'Discard changes and open?');
-  setText('discard-confirm', close ? 'Discard changes and close' : 'Discard changes and open');
+  setText('discard-title', `Discard changes and ${verb}?`);
+  setText('discard-confirm', `Discard changes and ${verb}`);
   const notes = pages.length ? `Unsaved notes on ${pages.length === 1 ? 'slide' : 'slides'} ${pages.join(', ')} will be discarded. ` : '';
   const project = state?.project_dirty ? 'Unsaved project notes and slide targets will be discarded. ' : '';
   setText('discard-detail', `${close ? 'Closing the presenter' : 'Opening another PDF or project'} will lose pending changes. ${notes}${project}Save Project first to keep them.`);
@@ -319,12 +320,21 @@ window.addEventListener('keydown', (event) => {
   else void intent(action);
 });
 initLayoutEditor();
-initUpdates(call, document);
+initUpdates(call, document, {
+  subscribe,
+  confirmUnsaved: async () => {
+    if (closing || opening || saving || importing || savingProject || $('discard-dialog').open) return false;
+    return !(drafts.size || state?.project_dirty) || confirmDiscard(true, 'restart');
+  },
+});
 const updateSlideTarget = initSlideTarget($('slide-target'), (data) => intent('set_slide_target', data), fmt);
 const updatePdfNavigation = initPdfNavigation({ call, jump: (page, deckId) => intent('jump', { page }, deckId) });
 subscribe(refresh).catch(report).then(refresh);
-subscribe(async () => {
-  if (closing || opening || saving || importing || savingProject || document.querySelector('dialog[open]')) return;
+// A close request is never dropped: other dialogs are closed, and busy work queues it.
+async function requestClose() {
+  if (closing || $('discard-dialog').open) return;
+  for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
+  if (opening || saving || importing || savingProject) { closeQueued = true; return; }
   closing = true;
   updateImportControls();
   try {
@@ -332,5 +342,6 @@ subscribe(async () => {
     await call('exit_presenter');
   } catch (error) { report(error, 'Could not close presenter'); }
   finally { closing = false; updateImportControls(); }
-}, 'presentation-close-requested').catch(report);
+}
+subscribe(requestClose, 'presentation-close-requested').catch(report);
 setInterval(refresh, 1000);
