@@ -1,0 +1,22 @@
+{
+  "version": "1.0.0",
+  "pub_date": "2026-12-04T01:28:50Z",
+  "platforms": {
+    "darwin-aarch64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUNTNCZlM4QS8rVnJBSlMxY20vdGxNekt2MVRNMlk4eGkxTFJWK2JTdFNhWFVWZ3FQeTQxNVViK0wxMHFRaEhmWTZVOXVCdEZSMDAvRnRWNFBFVjBEaEJmeVVaTzB5RUFNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MzQ3NTA3CWZpbGU6UERGUHJlc2VudC1tYWMtYXJtNjQuYXBwLnRhci5negl2ZXJzaW9uOjEuMC4wCkxhdkIrTGFGcmFGTkQyUk54Q21zbytsbU5Ydlh1bUs0L2twSm5qV2dvd3U4QWh6YVA1MnpzbEJDMTFkTkgyMzJoVFcxdVlFSzVha2l6elB2a04yY0JRPT0K",
+      "url": "https://github.com/AnisAbdellatif/pdfpresent/releases/download/v1.0.0/PDFPresent-mac-arm64.app.tar.gz"
+    },
+    "darwin-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUNTNCZlM4QS8rVmpnM2paV0NLbXJlbjdrWmNwVWw0eStHMXFwdnU4OWF6M29jS2xIZE9LZ2crM0U2T2VnelNFaDh1WGVaNW1UNzhZWmd4SFJmbDlDamNSM3M1MzNObmdRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MzQ3NTI2CWZpbGU6UERGUHJlc2VudC1tYWMteDY0LmFwcC50YXIuZ3oJdmVyc2lvbjoxLjAuMApuMTR3ZjhQUXVGWmJ5c1pDeVA5N0NybW96WHFNdnpGQStNV3NvMkJ3cW9STlQrRmFJVk81cmFZNVRoRjdiRm9mY1V5b0E5Y2FBU3FjS1B6bzhES29BUT09Cg==",
+      "url": "https://github.com/AnisAbdellatif/pdfpresent/releases/download/v1.0.0/PDFPresent-mac-x64.app.tar.gz"
+    },
+    "linux-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUNTNCZlM4QS8rVnBZN1hmL0FWZWhHdjRqRWc4YXVZTHNGWWtubU1YQ0ltQVByY3BzNjZTMytZa1NsRzVUUklkYk1LQVNhblRKZTZzTGNzc2JCbDFtUkozaWxaWFdCOEFrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MzQ3NTY5CWZpbGU6UERGUHJlc2VudF8xLjAuMF9hbWQ2NC5BcHBJbWFnZQl2ZXJzaW9uOjEuMC4wCnZPMGZpT0MwS1JOK09MUkdFZEowYm1aSEI5eTVYT1VrWklHaVpGMmVPMzZWTXpJVWl1MFB2VzF0b1ptWUxNQWV2OWVCVDY2Vyt2YkUrZlhCS2JZeEJRPT0K",
+      "url": "https://github.com/AnisAbdellatif/pdfpresent/releases/download/v1.0.0/PDFPresent_1.0.0_amd64.AppImage"
+    },
+    "windows-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUNTNCZlM4QS8rVmpIUCsvQnJRUTF2RlkzNXM1TXJ5cThpOFhjdHdwZ1p5c3ZKR0ZHOTJwQVh4Uk50Qkw0ckxHc2NNdDgrYzhhemUxdUtNR2xXT1Qzc09rcjdkMTI3bVFBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MzQ3NjMyCWZpbGU6UERGUHJlc2VudF8xLjAuMF94NjQtc2V0dXAuZXhlCXZlcnNpb246MS4wLjAKbTJkejZrZ3NBT3RicmtHcEtidkMzTy9DcERLMllxNjNjSFhjU2c0WldkUGM4NVF5RXlYMFRucG9USDBtdzg4MzRyVzFacjloZ0RLU1gvWVJQa3h1QlE9PQo=",
+      "url": "https://github.com/AnisAbdellatif/pdfpresent/releases/download/v1.0.0/PDFPresent_1.0.0_x64-setup.exe"
+    }
+  }
+}

@@ -1,0 +1,16 @@
+Package: pdf-present
+Architecture: amd64
+Version: 1.0.0
+Priority: optional
+Maintainer: pdfpresent
+Installed-Size: 35495
+Depends: libwebkit2gtk-4.1-0, libgtk-3-0
+Filename: ./PDFPresent_1.0.0_amd64.deb
+Size: 10322814
+MD5sum: f8c8f3706100f15e87cb7a186c1acb2f
+SHA1: 1e4858290927f5b0d69a2e6c74474b96ca9654e5
+SHA256: fd753153ca840e0c44f7615c86dd64fdc1695aaf81cccbb46f5ac78adf4a7808
+SHA512: 038471ea474f507dfbeb8a17ed5dd3db64e7ecbd89b53850ed9fd653d619194ffe266249662d18c5b6833d04f1937f93d4bb29972ee0593f18f73997e6446aee
+Description: Present local PDFs with a private speaker console
+ (none)
+
