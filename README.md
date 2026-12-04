@@ -1,53 +1,64 @@
-# pdfpresent
+<p align="center">
+  <img src="docs/icon.svg" width="96" alt="PDFPresent icon">
+</p>
 
-Present a local PDF with an audience window and a private console for the current/next slide, notes, clock, and timers. No network connection or Poppler installation needed to present.
+<h1 align="center">PDFPresent</h1>
 
-## Build and run
+<p align="center">
+  <b>Present any PDF like a pro.</b><br>
+  Your audience sees the slides. You see the next slide, your notes and a timer.
+</p>
 
-Use current stable Rust and Python 3. Use Node.js 22+ for the Tauri CLI and frontend tests. Build installers on the OS and architecture they target.
+<p align="center">
+  <a href="https://github.com/AnisAbdellatif/pdfpresent/releases/latest"><b>Download</b></a> ·
+  <a href="https://anisabdellatif.github.io/pdfpresent/">Website</a> ·
+  <a href="#how-to-use-it">How to use it</a> ·
+  <a href="#keyboard-shortcuts">Shortcuts</a>
+</p>
 
-- **Linux:** On Debian 13 or Ubuntu 24.04, install `build-essential pkg-config libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf libglib2.0-bin`. AppImage packaging may also need FUSE 2 (`libfuse2` on Debian or `libfuse2t64` on Ubuntu 24.04).
-- **Windows x64:** Install Visual Studio Build Tools with **Desktop development with C++** (including a Windows SDK), Rust’s MSVC toolchain, and Microsoft Edge WebView2 Runtime. MSI packaging needs the Windows **VBScript** optional feature if disabled.
-- **macOS (Apple Silicon or Intel):** Install Xcode Command Line Tools (`xcode-select --install`) and use native Rust, Python and Node builds for the target architecture.
+<p align="center">
+  <img src="docs/screenshots/notes-focus.png" width="800" alt="The presenter console with the current slide, the next slide, speaker notes and timers">
+</p>
 
-From the repository root, stage PDFium for your OS and architecture, then run:
+## Why PDFPresent?
 
-```sh
-python3 -I scripts/fetch_pdfium.py  # Windows: py -3 -I scripts/fetch_pdfium.py
-cargo run --locked --features desktop -- ./slides.pdf
-```
+- 🖥️ **Two screens, two views.** The projector shows the slide full screen. Your laptop shows a private console.
+- 📝 **Speaker notes.** Write notes for each slide, or import them from a text or Markdown file.
+- ⏱️ **Timers that warn you.** See the time left for the talk and for each slide. Colors turn yellow, then red.
+- 🎛️ **Clickers work.** Any clicker that sends arrow or Page Up/Down keys works out of the box.
+- 📦 **One file to carry.** Save the PDF, notes and timings together in a single `.pdfpresent` file.
+- 🔒 **Works offline.** No account, no internet connection, nothing to install besides the app.
 
-When switching architectures or updating the PDFium pin, remove the old `src-tauri/pdfium/` directory before restaging. The script will not overwrite a different staged library.
+Runs on **Windows**, **macOS** and **Linux**.
 
-Pass a PDF or `.pdfpresent` project path, or omit it and use **Open** (`Ctrl+O` on Windows/Linux, `Cmd+O` on macOS). Installed apps can also open a PDF through the file manager’s **Open With** menu. Quote paths containing spaces. For a filename starting with `-`, pass `--` before the path (e.g. `cargo run --features desktop -- -- "-deck.pdf"`).
+## Download
 
-**Save Project…** creates a single `.pdfpresent` file containing the PDF, all speaker notes (including drafts), and slide timing targets. Open it like a PDF, even on a machine without the original. When editing an opened project, use **Save Project…** again to persist changes. Saving a project from a plain PDF does not change that PDF’s notes sidecar. Live timer state and device preferences are not included. **Sharing a project shares the speaker notes.**
+Get the installer for your system from the [latest release](https://github.com/AnisAbdellatif/pdfpresent/releases/latest):
 
-In **Display**, choose **Auto** or a specific audience display. **Auto** opens fullscreen on the other display when available, or windowed on one display. With the audience window hidden, choose **Show black on this display**, check the output, then choose **Show live** to reveal the current slide. The selection is not saved across app restarts. On Wayland, the compositor may override the requested display; check where the black window landed before going live. Use an X11 session if you need exact placement.
+| System | File to download |
+| --- | --- |
+| Windows | `.exe` (or `.msi`) |
+| macOS (Apple Silicon or Intel) | `.dmg` |
+| Linux | `.AppImage`, `.deb` or `.rpm`, or use the repositories below |
 
-The top bar also has **Previous**/**Next**, the **Slide** field (type a number and press Enter or click away; invalid numbers reset to the current slide), **Go to** (first or last slide, **Overview**, PDF outline), **Black screen**/**Freeze slide**, **Display** (show, fullscreen, or swap the audience window), **Timer settings**, and **Menu** (**Open PDF**, **Import notes…**, **Layout and shortcuts…**).
+The app tells you when a new version is available.
 
-Use arrow keys, Page Up/Down, or a clicker that sends those keys. Home/End jump to the first/last page; `B` blacks out the audience, and `F` freezes it. Start, pause, or reset the timer in **Timer settings** (in Notes focus, that button shows the live timer instead). It starts manually by default; enable **Start timer on first forward slide change** to start automatically for this app session. For plain PDFs, save notes explicitly per slide to the sidecar, or include all drafts in a project. Use **Menu → Layout and shortcuts… → Keyboard shortcuts** to assign a key or combination (such as `Ctrl+Shift+N` or a clicker button) to navigation, outline and overview, timer start/pause/resume and reset, audience show/hide, fullscreen and display swap, black screen, freeze, Open, and Save Project: press **Edit**, then the keys; Esc cancels and Backspace clears. The extra presentation controls are unassigned by default; Open and Save Project default to Cmd+O/S on macOS and Ctrl+O/S on Windows/Linux. Settings apply on this device; the stock clicker keys stay active and cannot be reassigned. Set a **Slide target** (seconds) to see pacing for the current slide; use **Save Project…** to keep targets between sessions. **Go to → PDF outline…** lists the PDF's bookmarks for jumping, and the console shows the page's PDF label when it has one. Notes go in a JSON sidecar (`slides.pdf.presenter.json`) beside the PDF, not into the PDF. If another program changes that file, reopen the PDF before editing again.
+> **Windows:** the installer is not signed yet, so SmartScreen may warn you. Click **More info → Run anyway**.
 
-Use **Menu → Layout and shortcuts…** to choose **Standard**, **Notes focus**, or **Custom**. Standard shows audience output, slide position, time left and current-slide timing across the top, with a large current slide beside the next slide and notes. Notes focus gives notes most of the window and lets you pin audience controls or open them from the status button. Custom lets you show, hide, reorder, and resize the four widgets. Layout and placement are stored on this device and apply to every deck.
+<details>
+<summary><b>Linux: install from a repository (updates with your system)</b></summary>
 
-**Import notes…** accepts UTF-8 `.txt` and `.md` files. Without headings, the whole file goes to the slide you started the import from. For multiple slides, mark each section with a numbered Markdown heading, such as `## Slide 3` or `### Slide 3: Results`. An optional document title above the first slide heading is ignored. The presenter shows only the current slide’s notes. Markdown is shown as plain text. Save unsaved drafts before importing. Import updates the notes sidecar for a plain PDF; for an opened project, use **Save Project…** to persist the imported notes.
+Debian / Ubuntu:
 
-**Import slide targets…** accepts a JSON object such as `{"1": 45, "3": 90}`. Keys are physical slide numbers starting at 1 (not PDF labels); values are whole seconds from 1 to 86400. Both imports replace entries for listed slides after confirmation and leave other slides alone. Imported targets reset when you open a PDF, just like manually set targets.
-
-In **Timer settings**, set separate warning percentages for the talk and each slide’s time budget. **Elapsed** and **Current slide** show green before the warning, yellow when the selected percentage remains (25% by default), and red after the target is exceeded. Slides without a target stay neutral. Warning percentages are saved on this device.
-
-The presenter workspace fits the window in every preset. Short windows use a two-column Custom grid; your saved widths return when the window is taller. **Auto-fit notes** is on by default and shrinks slide notes to fit, up to your **Max font** setting (48 px by default). Find notes sizing in the same dialog. For very long notes, turn Auto-fit off to edit or scroll within the notes field without moving the workspace.
-
-## Install on Linux
-Replace `stable` with `beta` for pre-releases. Debian/Ubuntu:
 ```sh
 sudo install -d /etc/apt/keyrings
 sudo curl -fsSL https://anisabdellatif.github.io/pdfpresent/pdfpresent.asc -o /etc/apt/keyrings/pdfpresent.asc
 echo 'deb [signed-by=/etc/apt/keyrings/pdfpresent.asc] https://anisabdellatif.github.io/pdfpresent/apt/stable ./' | sudo tee /etc/apt/sources.list.d/pdfpresent.list
 sudo apt update && sudo apt install pdf-present
 ```
-Fedora/openSUSE (`/etc/yum.repos.d/pdfpresent.repo`):
+
+Fedora / openSUSE: save this as `/etc/yum.repos.d/pdfpresent.repo`, then run `sudo dnf install pdf-present`.
+
 ```ini
 [pdfpresent]
 name=PDFPresent
@@ -57,50 +68,99 @@ gpgcheck=0
 repo_gpgcheck=1
 gpgkey=https://anisabdellatif.github.io/pdfpresent/pdfpresent.asc
 ```
-then `sudo dnf install pdf-present`. Updates arrive with `apt upgrade` / `dnf upgrade`. The AppImage from the release page updates itself instead.
 
-## Build installers
+Updates then arrive with `apt upgrade` or `dnf upgrade`. For pre-releases, replace `stable` with `beta`. The AppImage updates itself instead.
 
-After staging PDFium, run:
+</details>
 
-```sh
-npm exec --yes --package=@tauri-apps/cli@2.11.4 -- tauri build --features desktop -- --locked
-```
+## How to use it
 
-Bundles are written to the Cargo target directory under `release/bundle`: **DEB/RPM/AppImage** on Linux, **MSI/NSIS** on Windows, **APP/DMG** on macOS. PDFium and its license are included. GitHub Actions checks and builds installers on all three platforms; `v*` tags trigger release builds. macOS builds from `dev` and `v*` tags are Developer ID signed and notarized (see `docs/releasing.md`); other macOS builds, Windows and Linux builds are unsigned, so Windows SmartScreen may warn.
+1. **Open your PDF.** Use **Menu → Open PDF** (`Ctrl+O`, or `Cmd+O` on Mac), or right-click a PDF and choose **Open With → PDFPresent**.
+2. **Connect the projector.** In **Display**, keep **Auto**: the slides open full screen on the other screen. With one screen, they open in a window.
+3. **Check before going live** (optional). Choose **Show black on this display**, make sure the black window is on the projector, then choose **Show live**.
+4. **Present.** Press `→` or `Space` to go forward and `←` to go back (or use your clicker). Your notes and the next slide follow along.
+5. **Start the timer** in **Timer settings**, or let it start on your first slide change.
 
-## Verify
+That's it. Everything else is optional.
 
-```sh
-cargo build --locked --features desktop
-cargo test --locked --features desktop
-cargo clippy --locked --all-targets --features desktop -- -D warnings
-cargo fmt --all -- --check
-cargo run --locked -- --check ./slides.pdf
-node --test ui/tests/*.test.mjs
-```
+## Keyboard shortcuts
 
-`--check` loads the deck and notes and renders page 1 without a window. Password-protected PDFs are not supported.
+| Key | Action |
+| --- | --- |
+| `→` `Space` `Page Down` | Next slide |
+| `←` `Page Up` | Previous slide |
+| `Home` / `End` | First / last slide |
+| `B` | Black screen for the audience |
+| `F` | Freeze the audience screen |
+| `Ctrl+O` / `Cmd+O` | Open a PDF |
+| `Ctrl+S` / `Cmd+S` | Save project |
 
-PDFPresent requests that the display stay awake while the audience window is shown and not minimized, including while it shows black. Hiding or minimizing the window releases the request. Linux needs a supported desktop session inhibitor. If the presenter reports that keep-awake is unavailable, adjust your system settings before presenting.
+You can add your own keys (for example, a spare clicker button) in **Menu → Layout and shortcuts… → Keyboard shortcuts**.
 
-### Local desktop E2E
+## Tips
 
-Stage PDFium with `python3 -I scripts/fetch_pdfium.py` (Windows: `py -3 -I scripts/fetch_pdfium.py`) before testing. In a graphical desktop session, run from the repo root:
+<details>
+<summary><b>Speaker notes</b></summary>
 
-```sh
-node scripts/e2e/run.mjs          # full suite: navigation, shortcuts, audience window, notes, timer, layouts
-node scripts/e2e/run.mjs --smoke  # real presenter/audience slide-change smoke
-```
+- Type notes in the notes box and click the **Save notes** button. They are stored next to your PDF in a small file (`slides.pdf.presenter.json`). Your PDF is never changed.
+- **Import notes…** reads a `.txt` or `.md` file. To fill several slides at once, start each part with a heading such as `## Slide 3` or `### Slide 3: Results`.
+- Notes shrink to fit the box. Change the size, or turn **Auto-fit text** off, in the notes **Text** menu.
 
-On Linux, install the build dependencies above plus `xvfb xauth dbus-daemon` (`dbus-daemon` supplies `dbus-run-session` on Ubuntu 24.04). For headless smoke or the full suite, prefix either command with `dbus-run-session -- xvfb-run -a -s '-screen 0 1920x1080x24'`. A window manager is not required for the smoke; add one only if a specific display/window failure demonstrates the need. These virtual-display checks do not validate physical displays, clickers, or real presentation hardware.
+</details>
 
-The managed runner builds and starts a fresh `e2e` instance on a temporary copy of `crates/presenter-core/tests/fixtures/two-pages.pdf`, clicks the real presenter UI, checks both windows, then stops the app. The full suite saves UI screenshots to `e2e-screenshots/` (set `E2E_SCREENSHOTS` for another directory); failed smoke capture writes `e2e-failure.png`. To drive an instance yourself, start it with `PDFPRESENT_E2E=1 cargo run --locked --features e2e -- <deck.pdf>` (PowerShell: set `$env:PDFPRESENT_E2E = '1'` first) and run `node --test scripts/e2e/suite.test.mjs` or `node scripts/e2e-smoke.mjs` in a second terminal; restart the instance before rerunning, and note the suite writes a notes sidecar beside the deck it is given.
+<details>
+<summary><b>Timers and slide targets</b></summary>
 
-Agents can use the same test or send [WebDriver commands](https://www.w3.org/TR/webdriver/) from the same host/session to `http://127.0.0.1:4445` for a manually started dev instance (window handles: `presenter`, `audience`). Managed runs choose a free loopback port; set `TAURI_WEBDRIVER_PORT` in both terminals only to override it explicitly. In a VM, run both commands inside the guest; never forward the listener.
+- Set the length of your talk in **Timer settings**. The timer turns **yellow** when 25% of the time is left and **red** when you run over. You can change that percentage.
+- Set a **Slide target** (in seconds) to pace a single slide.
+- To set targets for many slides at once, use **Import slide targets…** with a JSON file such as `{"1": 45, "3": 90}` (slide number → seconds).
 
-The listener requires a debug build, the non-default `e2e` feature, and `PDFPRESENT_E2E=1`. It is unauthenticated: use a trusted local machine or VM and test decks only, and close the test instance when done. Release builds never start it.
+</details>
 
-See the [architecture and deferred features](docs/ARCHITECTURE.md) and [upstream feature inventory](FEATURES.md).
+<details>
+<summary><b>Save everything in one file</b></summary>
+
+**Menu → Save Project…** creates one `.pdfpresent` file with the PDF, all notes and slide targets. Open it on any computer, even without the original PDF.
+
+⚠️ Sharing a project file also shares your speaker notes.
+
+</details>
+
+<details>
+<summary><b>Change the layout</b></summary>
+
+In **Menu → Layout and shortcuts…** pick:
+
+- **Standard:** big current slide, next slide and notes.
+- **Notes focus:** notes take most of the screen.
+- **Custom:** show, hide, reorder and resize each panel.
+
+</details>
+
+<details>
+<summary><b>Navigation and the audience screen</b></summary>
+
+- **Go to** jumps to the first or last slide, shows an **Overview** of all slides, or lists the PDF's bookmarks.
+- Type a number in the **Slide** box and press Enter to jump to it.
+- **Display** shows or hides the audience window, toggles full screen and swaps screens.
+- The screen stays awake while the audience window is shown.
+
+</details>
+
+<details>
+<summary><b>Troubleshooting</b></summary>
+
+- **Slides open on the wrong screen (Linux, Wayland):** your desktop may decide where windows go. Check where the black window landed before going live, or use an X11 session.
+- **"Keep-awake unavailable":** turn off screen sleep in your system settings before presenting.
+- **Password-protected PDFs** are not supported. Remove the password first.
+
+</details>
+
+## For developers
+
+Build from source, run the tests and package installers: see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+Design notes: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · Feature inventory: [FEATURES.md](FEATURES.md) · Releases: [docs/releasing.md](docs/releasing.md).
+
+## License
 
 [MIT](LICENSE)

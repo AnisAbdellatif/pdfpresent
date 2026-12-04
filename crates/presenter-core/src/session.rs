@@ -202,6 +202,16 @@ impl Session {
         Ok(())
     }
 
+    /// Back to the empty state; the new deck ID invalidates anything rendered for the old deck.
+    pub fn close(&mut self) -> Result<(), String> {
+        let deck_id = self.deck_id.checked_add(1).ok_or("Deck ID limit reached")?;
+        *self = Self {
+            deck_id,
+            ..Self::default()
+        };
+        Ok(())
+    }
+
     pub fn source_path(&self) -> Option<&Path> {
         self.source_path.as_deref()
     }

@@ -1,0 +1,35 @@
+name: Pages
+
+# Publishes the project page in site/ to gh-pages; releases also copy it there.
+on:
+  push:
+    branches: [main]
+    paths: ['site/**']
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: release # shares gh-pages with release.yml
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          url="https://github.com/$GH_REPO"
+          git -c http.extraheader="$auth" clone --depth 1 --branch gh-pages "$url" pages
+          cp -R site/. pages/ && touch pages/.nojekyll
+          git -C pages add -A
+          git -C pages -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com \
+            commit -m "Update site from ${GITHUB_SHA::7}" || { echo "site unchanged"; exit 0; }
+          git -C pages -c http.extraheader="$auth" push origin gh-pages

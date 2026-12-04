@@ -1,12 +1,15 @@
-import { defaultLayout, normalizeLayout, loadLayout, saveLayout, isDefaultLayout } from './layout.js';
+import { WIDGETS, COLS, ROWS, MIN, MAX_SAVED, MAX_NAME, defaultCells, fits, findSpot, loadStore, saveStore } from './layout.js';
 import { PRESET_PLACEMENT } from './layout-presets.js';
 
-const NAMES = { current: 'Current slide', next: 'Next slide', notes: 'Speaker notes', timing: 'Timing' };
-const WIDTHS = [[1, '1/4'], [2, '1/2'], [3, '3/4'], [4, 'Full']];
-const HEIGHTS = [['auto', 'Auto'], ['short', 'Short'], ['tall', 'Tall']];
+const NAMES = {
+  current: 'Current slide', next: 'Next slide', notes: 'Speaker notes', timing: 'Timing',
+  audience: 'Audience output', position: 'You are here', time: 'Time left',
+};
 const VIEW_KEY = 'pdfpresent.presenter-view.v1';
 const presets = ['standard', 'focus', 'custom'];
 const popupKeys = ['audience'];
+const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
 
 export function viewPreference(value, fallback = 'standard') {
   return {
@@ -34,21 +37,19 @@ export function dialogControls(dialog, trigger, close) {
     },
   };
 }
-const options = (list) => list.map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
 
 export function initLayoutEditor() {
   const $ = (id) => document.getElementById(id);
-  const workspace = $('workspace'), panel = $('layout-editor'), trigger = $('layout-toggle'), list = $('layout-rows');
+  const workspace = $('workspace'), panel = $('layout-editor'), trigger = $('layout-toggle'), toolbar = $('layout-toolbar');
   const nodes = {
     rail: $('focus-rail'), audience: $('audience-summary'),
     position: $('position-summary'), time: $('time-summary'),
   };
-  for (const id in NAMES) nodes[id] = workspace.querySelector(`[data-widget="${id}"]`);
+  for (const id of ['current', 'next', 'notes', 'timing']) nodes[id] = workspace.querySelector(`[data-widget="${id}"]`);
   const audienceControls = $('audience-controls');
-  let layout = loadLayout();
-  const fallback = isDefaultLayout(layout) ? 'standard' : 'custom';
-  let view = viewPreference(null, fallback);
-  try { view = viewPreference(JSON.parse(localStorage.getItem(VIEW_KEY)), fallback); } catch { /* Optional storage. */ }
+  const store = loadStore();
+  let view = viewPreference(null, 'standard'), editing = false;
+  try { view = viewPreference(JSON.parse(localStorage.getItem(VIEW_KEY)), 'standard'); } catch { /* Optional storage. */ }
 
   const editor = dialogControls(panel, trigger, $('layout-close'));
   const popups = {};
@@ -79,88 +80,180 @@ export function initLayoutEditor() {
     try { localStorage.setItem(VIEW_KEY, JSON.stringify(view)); } catch { /* Optional storage. */ }
   }
 
-  const rows = new Map();
-  for (const { id } of defaultLayout()) {
-    const n = NAMES[id], row = document.createElement('div');
-    row.className = 'layout-row'; row.dataset.id = id;
-    row.setAttribute('role', 'group'); row.setAttribute('aria-label', n);
-    row.innerHTML = `<strong>${n}</strong>
-      <label><input type="checkbox" data-k="visible" aria-label="${n} visible"> Visible</label>
-      <button type="button" data-move="-1" aria-label="Move ${n} earlier">Earlier</button>
-      <button type="button" data-move="1" aria-label="Move ${n} later">Later</button>
-      <label>Width <select data-k="width" aria-label="${n} width">${options(WIDTHS)}</select></label>
-      <label>Height <select data-k="height" aria-label="${n} height">${options(HEIGHTS)}</select></label>`;
-    rows.set(id, row);
-  }
-
   // Only moves nodes that are out of place, so unrelated edits leave the DOM alone.
   const place = (parent, order) => order.forEach((n, i) => {
     if (parent.children[i] !== n) parent.insertBefore(n, parent.children[i] ?? null);
   });
+  const say = (message) => { $('layout-edit-status').textContent = message; $('layout-live').textContent = message; };
+  const persist = (message = '') => { saveStore(store); render(); if (message) say(message); };
+
+  // Edit mode puts an overlay on every widget: drag to move, corner to resize, ✕ or Delete to remove.
+  const overlays = {};
+  for (const id of WIDGETS) {
+    const overlay = overlays[id] = document.createElement('div');
+    overlay.className = 'edit-overlay'; overlay.tabIndex = 0; overlay.dataset.id = id;
+    overlay.setAttribute('role', 'group');
+    overlay.setAttribute('aria-label', `${NAMES[id]}. Arrow keys move, Shift and arrow keys resize, Delete removes.`);
+    overlay.innerHTML = '<strong></strong><button type="button" class="edit-remove"></button><span class="edit-resize" aria-hidden="true"></span>';
+    overlay.firstChild.textContent = NAMES[id];
+    const remove = overlay.querySelector('.edit-remove');
+    remove.textContent = '✕'; remove.title = remove.ariaLabel = `Remove ${NAMES[id]}`;
+    remove.onclick = () => removeWidget(id);
+    overlay.addEventListener('pointerdown', (e) => startDrag(e, id, overlay));
+    overlay.addEventListener('keydown', (e) => keyEdit(e, id));
+    nodes[id].append(overlay);
+  }
+  function removeWidget(id) {
+    delete store.cells[id];
+    persist(`${NAMES[id]} removed`);
+    $('layout-add-menu').querySelector('summary').focus();
+  }
+  function startDrag(e, id, overlay) {
+    if (e.button !== 0 || e.target.closest('.edit-remove')) return;
+    const resize = !!e.target.closest('.edit-resize'), start = { ...store.cells[id] };
+    const box = workspace.getBoundingClientRect(), style = getComputedStyle(workspace);
+    const pitchX = (box.width + parseFloat(style.columnGap || 0)) / COLS, pitchY = (box.height + parseFloat(style.rowGap || 0)) / ROWS;
+    overlay.setPointerCapture(e.pointerId);
+    e.preventDefault();
+    const move = (ev) => {
+      const dx = Math.round((ev.clientX - e.clientX) / pitchX), dy = Math.round((ev.clientY - e.clientY) / pitchY);
+      const next = resize
+        ? { ...start, w: clamp(start.w + dx, MIN.w, COLS - start.x), h: clamp(start.h + dy, MIN.h, ROWS - start.y) }
+        : { ...start, x: clamp(start.x + dx, 0, COLS - start.w), y: clamp(start.y + dy, 0, ROWS - start.h) };
+      const ok = fits(store.cells, id, next);
+      overlay.toggleAttribute('data-blocked', !ok);
+      if (ok) { store.cells[id] = next; render(); }
+    };
+    const stop = () => {
+      overlay.removeEventListener('pointermove', move);
+      overlay.removeEventListener('pointerup', stop);
+      overlay.removeEventListener('pointercancel', stop);
+      overlay.removeAttribute('data-blocked');
+      persist();
+    };
+    overlay.addEventListener('pointermove', move);
+    overlay.addEventListener('pointerup', stop);
+    overlay.addEventListener('pointercancel', stop);
+  }
+  function keyEdit(e, id) {
+    if (e.target !== e.currentTarget) return;
+    if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); removeWidget(id); return; }
+    const arrow = ARROWS[e.key];
+    if (!arrow) return;
+    e.preventDefault();
+    const c = store.cells[id], [dx, dy] = arrow;
+    const next = e.shiftKey ? { ...c, w: c.w + dx, h: c.h + dy } : { ...c, x: c.x + dx, y: c.y + dy };
+    if (fits(store.cells, id, next)) { store.cells[id] = next; persist(`${NAMES[id]}: column ${next.x + 1}, row ${next.y + 1}, ${next.w} by ${next.h}`); }
+  }
+  // Tell the CSS how much room each widget really has: size="sm" is compact, "xs" is a bare minimum readout.
+  if (typeof ResizeObserver === 'function') {
+    const fit = new ResizeObserver((entries) => {
+      for (const { target: n } of entries) {
+        const w = n.offsetWidth, h = n.offsetHeight;
+        const tier = !w || !h ? null : w < 200 || h < 90 ? 'xs' : w < 340 || h < 170 ? 'sm' : null;
+        if (tier) n.dataset.size = tier; else delete n.dataset.size;
+        const ratio = w / h, shape = !w || !h ? null : ratio > 2.2 ? 'wide' : ratio < 0.9 ? 'tall' : ratio < 1.5 ? 'square' : null;
+        if (shape) n.dataset.shape = shape; else delete n.dataset.shape;
+      }
+    });
+    for (const id of WIDGETS) fit.observe(nodes[id]);
+  }
+  function setEditing(on) {
+    editing = on && view.preset === 'custom';
+    document.body.toggleAttribute('data-editing', editing);
+    toolbar.hidden = !editing;
+    if (editing) $('layout-done').focus();
+    else say('');
+  }
+
+  function renderLists() {
+    const missing = WIDGETS.filter((id) => !store.cells[id]), add = $('layout-add-list');
+    add.replaceChildren(...(missing.length ? missing : [null]).map((id) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      if (!id) { b.textContent = 'All widgets are on screen'; b.disabled = true; return b; }
+      b.textContent = NAMES[id]; b.dataset.add = id;
+      return b;
+    }));
+    const list = $('layout-saved');
+    list.replaceChildren(...store.saved.map(({ name }) => {
+      const li = document.createElement('li'), label = document.createElement('span');
+      label.textContent = name;
+      li.append(label, ...[['apply', 'Apply'], ['delete', 'Delete']].map(([action, text]) => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.dataset.saved = action; b.dataset.name = name; b.textContent = text;
+        b.setAttribute('aria-label', `${text} layout ${name}`);
+        return b;
+      }));
+      return li;
+    }));
+    $('layout-saved-empty').hidden = store.saved.length > 0;
+  }
 
   function render() {
     const { preset } = view, custom = preset === 'custom', focus = preset === 'focus';
+    if (editing && !custom) setEditing(false);
     document.body.dataset.layout = preset;
     nodes.rail.hidden = !focus;
     const button = $('audience-trigger');
     button.hidden = !focus;
-    if (true) { // The top bar has no audience pop-up trigger; Notes focus always pins the audience summary.
-      popups.audience.dismiss();
-      button.removeAttribute('aria-expanded');
-      button.removeAttribute('aria-haspopup');
-    } else {
-      button.setAttribute('aria-haspopup', 'dialog');
-      button.setAttribute('aria-expanded', $('audience-dialog').open);
-    }
+    // The top bar has no audience pop-up trigger; Notes focus always pins the audience summary.
+    popups.audience.dismiss();
+    button.removeAttribute('aria-expanded');
+    button.removeAttribute('aria-haspopup');
     // Black/freeze stay in the shared top bar in every layout.
     if (audienceControls.parentElement !== $('nav-audience-slot')) $('nav-audience-slot').append(audienceControls);
-    const placement = custom ? {
-      'status-band': ['audience', 'position', 'time'],
-      workspace: [...layout.map(l => l.id), 'rail'],
-      'focus-rail': [],
-    } : PRESET_PLACEMENT[preset];
+    const placement = custom
+      ? { 'status-band': [], workspace: [...WIDGETS, 'rail'], 'focus-rail': [] }
+      : PRESET_PLACEMENT[preset];
     for (const id of ['focus-rail', 'workspace', 'status-band']) {
       place($(id), placement[id].map(key => nodes[key]));
     }
     $('layout-custom').hidden = !custom;
     $('layout-placement').hidden = true;
-    for (const button of panel.querySelectorAll('[data-preset]')) button.setAttribute('aria-pressed', preset === button.dataset.preset);
-    for (const button of panel.querySelectorAll('[data-placement]')) button.setAttribute('aria-pressed', view[button.dataset.placement] === button.dataset.value);
-    place(list, layout.map((l) => rows.get(l.id)));
-    layout.forEach((l, i) => {
-      const n = nodes[l.id], row = rows.get(l.id), [up, down] = row.querySelectorAll('[data-move]');
-      n.hidden = custom && !l.visible;
-      n.style.setProperty('--span', l.width);
-      n.dataset.height = custom ? l.height : 'auto';
-      row.querySelector('[data-k=visible]').checked = l.visible;
-      row.querySelector('[data-k=width]').value = l.width;
-      row.querySelector('[data-k=height]').value = l.height;
-      up.setAttribute('aria-disabled', i === 0);
-      down.setAttribute('aria-disabled', i === layout.length - 1);
-    });
-    $('layout-hint').hidden = layout.some((l) => l.visible);
+    for (const b of panel.querySelectorAll('[data-preset]')) b.setAttribute('aria-pressed', preset === b.dataset.preset);
+    for (const id of WIDGETS) {
+      const cell = store.cells[id], n = nodes[id];
+      n.hidden = custom && !cell;
+      if (!cell) continue;
+      n.style.setProperty('--x', cell.x + 1);
+      n.style.setProperty('--y', cell.y + 1);
+      n.style.setProperty('--w', cell.w);
+      n.style.setProperty('--h', cell.h);
+    }
+    renderLists();
   }
-  function update(next, message = '') {
-    layout = normalizeLayout(next);
-    saveLayout(layout);
-    render();
-    $('layout-live').textContent = message;
-  }
+
   trigger.onclick = () => {
     for (const key of popupKeys) popups[key].dismiss();
     editor.open(true);
   };
-  panel.addEventListener('change', (e) => {
-    const { k } = e.target.dataset, id = e.target.closest('.layout-row')?.dataset.id;
-    if (!k || !id) return;
-    const v = k === 'visible' ? e.target.checked : k === 'width' ? Number(e.target.value) : e.target.value;
-    update(layout.map((l) => (l.id === id ? { ...l, [k]: v } : l)));
+  $('layout-edit').onclick = () => { editor.dismiss(); setEditing(true); };
+  $('layout-done').onclick = () => { setEditing(false); trigger.closest('details')?.querySelector('summary').focus(); };
+  $('layout-default').onclick = () => { store.cells = defaultCells(); persist('Layout reset to the default arrangement'); };
+  $('layout-add-list').addEventListener('click', (e) => {
+    const id = e.target.dataset?.add;
+    if (!id) return;
+    const spot = findSpot(store.cells, id);
+    if (!spot) { say('No room left: remove or shrink a widget first'); return; }
+    store.cells[id] = spot;
+    persist(`${NAMES[id]} added`);
+    overlays[id].focus();
   });
+  $('layout-save-as').onclick = () => {
+    const name = $('layout-name').value.trim().slice(0, MAX_NAME), at = store.saved.findIndex((s) => s.name === name);
+    if (!name) { say('Enter a name to save this layout'); $('layout-name').focus(); return; }
+    if (at < 0 && store.saved.length >= MAX_SAVED) { say(`Up to ${MAX_SAVED} saved layouts: delete one first`); return; }
+    const entry = { name, cells: structuredClone(store.cells) };
+    if (at < 0) store.saved.push(entry); else store.saved[at] = entry;
+    persist(`Saved layout “${name}”`);
+  };
   panel.addEventListener('click', (e) => {
     const button = e.target.closest('button');
     if (button?.id === 'layout-reset') {
       updateView(null);
-      update(defaultLayout(), 'Layout reset');
+      store.cells = defaultCells();
+      persist('Layout reset');
       return;
     }
     if (presets.includes(button?.dataset.preset)) {
@@ -173,12 +266,15 @@ export function initLayoutEditor() {
       render();
       return;
     }
-    if (!button?.dataset.move || button.getAttribute('aria-disabled') === 'true') return;
-    const id = button.closest('.layout-row').dataset.id, i = layout.findIndex((l) => l.id === id), j = i + Number(button.dataset.move);
-    const next = layout.slice();
-    [next[i], next[j]] = [next[j], next[i]];
-    update(next, `${NAMES[id]} moved ${j < i ? 'earlier' : 'later'}, position ${j + 1} of ${next.length}`);
-    button.focus(); // moving the row in the DOM drops focus
+    const entry = store.saved.find((s) => s.name === button?.dataset.name);
+    if (!entry) return;
+    if (button.dataset.saved === 'apply') {
+      store.cells = structuredClone(entry.cells);
+      persist(`Applied layout “${entry.name}”`);
+    } else {
+      store.saved.splice(store.saved.indexOf(entry), 1);
+      persist(`Deleted layout “${entry.name}”`);
+    }
   });
   render();
 }
