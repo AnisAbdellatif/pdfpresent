@@ -14,3 +14,4 @@ Release path touched (`release.yml`, `native.yml`, version scripts, a version): 
 ## Failure log
 | Date | Run | Failed | Missed check / fix |
 | --- | --- | --- | --- |
+| 2026-12-04 | [47238344032](https://github.com/AnisAbdellatif/pdfpresent/actions/runs/47238344032) | Release dry run: `startup_failure`, zero jobs | Release's `build` caller must grant `actions: read` because `native.yml` requests it for `dedupe`, even when that job is skipped. Require green Native CI and a successful dry run before tagging. |

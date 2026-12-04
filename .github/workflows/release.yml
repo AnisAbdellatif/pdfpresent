@@ -67,6 +67,7 @@ jobs:
       skip_checks: true
     secrets: inherit
     permissions:
+      actions: read # native.yml requests this for its dedupe job, even when that job is skipped.
       contents: read
 
   feed:
