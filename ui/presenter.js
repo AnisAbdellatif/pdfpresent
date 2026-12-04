@@ -28,6 +28,7 @@ function updateImportControls() {
   $('notes').disabled = noDeck || importing;
   $('save-note').disabled = noDeck || saving || importing || savingProject;
   $('save-project').disabled = noDeck || saving || importing || savingProject || opening || closing;
+  $('close-file').disabled = noDeck || saving || importing || savingProject || opening || closing;
   $('open').disabled = saving || importing || savingProject || opening || closing;
   $('audience-show-black').disabled = state?.audience_visible !== false || showing || savingProject;
   if (closeQueued && !(opening || saving || importing || savingProject)) { closeQueued = false; void requestClose(); }
@@ -51,6 +52,7 @@ const refresh = createRefresh(() => call('get_state'), (s) => {
     for (const id of ['jump', 'overview-toggle', 'back', 'first', 'last']) $(id).disabled = s.page == null;
     setText('target-import-status', '');
     setText('project-status', '');
+    if (s.page == null) loadRecent();
   }
   $('previous').disabled = s.page == null || s.page === 1;
   $('next-button').disabled = s.next_page == null;
@@ -165,7 +167,54 @@ $('open').onclick = async () => {
   } catch (error) { report(error, 'Could not open PDF or project', () => $('open').click()); }
   finally { opening = false; updateImportControls(); }
 };
+$('close-file').onclick = async () => {
+  if (opening || importing || saving || savingProject || closing) return;
+  opening = true;
+  updateImportControls();
+  try {
+    if ((drafts.size || state?.project_dirty) && !await confirmDiscard(false, 'close')) return;
+    report();
+    await call('close_file');
+    await refresh();
+  } catch (error) { report(error, 'Could not close file', () => $('close-file').click()); }
+  finally { opening = false; updateImportControls(); }
+};
 $('open-empty').onclick = () => $('open').click();
+async function openRecent(path) {
+  if (opening || importing || saving || savingProject || closing) return;
+  opening = true;
+  updateImportControls();
+  try {
+    report();
+    await call('open_recent', { path });
+    await refresh();
+  } catch (error) { report(error, 'Could not open file', () => openRecent(path)); }
+  finally { opening = false; updateImportControls(); }
+}
+// Fixed-position tooltip: the scrolling list would clip a CSS pseudo-element.
+function showTip(target, text) {
+  const tip = $('recent-tip'), r = target.getBoundingClientRect();
+  tip.textContent = text;
+  tip.style.left = `${r.right + 8}px`;
+  tip.style.top = `${r.top + r.height / 2}px`;
+  tip.hidden = false;
+}
+async function loadRecent() {
+  let files = [];
+  try { files = await call('recent_files') || []; } catch { /* history is optional */ }
+  $('recent').hidden = !files.length;
+  if (!files.length) return;
+  $('recent-list').replaceChildren(...files.map(({ path, name, project }) => {
+    const li = document.createElement('li'), b = document.createElement('button');
+    b.type = 'button'; b.className = 'recent-item';
+    b.onmouseenter = b.onfocus = () => showTip(b, path);
+    b.onmouseleave = b.onblur = () => { $('recent-tip').hidden = true; };
+    b.textContent = name + (project ? ' (project)' : '');
+    b.onclick = () => openRecent(path);
+    li.append(b);
+    return li;
+  }));
+}
 $('previous').onclick = () => intent('previous');
 $('next-button').onclick = () => intent('next');
 // The field always shows the current slide; a typed number jumps on Enter or blur, anything else snaps back.
@@ -259,6 +308,7 @@ async function importSlideData(kind, label) {
   } catch (error) { report(error, `Could not import ${label}`); }
   finally { importing = false; updateImportControls(); }
 }
+$('notes-help').onclick = () => $('notes-help-dialog').showModal();
 $('import-notes').onclick = () => importSlideData('notes', 'notes');
 $('import-targets').onclick = () => importSlideData('slide_targets', 'slide targets');
 const overview = dialogControls($('overview'), $('overview-toggle'), $('overview-close'));
@@ -313,7 +363,7 @@ window.addEventListener('keydown', (event) => {
   }
   const audienceOnly = ['audience_toggle', 'audience_fullscreen', 'audience_swap'].includes(action) && $(presentationButtons[action]) && !$(presentationButtons[action]).disabled;
   if ((!state?.page && !audienceOnly) || Object.hasOwn(fileButtons, action) || opening || closing ||
-      event.target.closest?.('input, textarea, select, [contenteditable], .menu[open], #layout-editor, #layout-toggle, #shortcut-settings') ||
+      event.target.closest?.('input, textarea, select, [contenteditable], .menu[open], #layout-editor, #layout-toggle, #shortcut-settings, .edit-overlay, #layout-toolbar') ||
       (event.key === ' ' && event.target.closest?.('button, summary'))) return;
   event.preventDefault();
   if (event.repeat && !repeatableShortcuts.includes(action)) return;

@@ -23,7 +23,7 @@ function presenter(platform, invoke, initial = {}) {
     document: { getElementById: element, querySelectorAll: selector => selector === '[data-window]' ? [element('audience-toggle'), element('audience-show-black'), element('audience-fullscreen'), element('audience-swap')] : selector === 'dialog[open]' ? [...elements.values()].filter(e => e.open) : [], querySelector: () => [...elements.values()].find(e => e.open) }, navigator: { platform },
     window: { addEventListener: (name, handler) => { handlers[name] = handler; } },
     dialogControls: () => ({}), fmt() {}, setText: (id, text) => { element(id).textContent = text; },
-    call: async (name, args) => { calls.push(name); argsByCall.push(args); return invoke?.(name, args); },
+    call: async (name, args) => { if (name === 'recent_files') return []; calls.push(name); argsByCall.push(args); return invoke?.(name, args); },
     subscribe: (handler, event = 'presentation-changed') => { events[event] = handler; return Promise.resolve(); },
     createImageSlot: () => () => {}, createRefresh: (_, render) => { renderState = render; return async () => render(currentState); },
     initLayoutEditor() {}, initUpdates() {}, initNotesFit: () => () => {}, initTimingWarnings() {}, renderStatus() {}, renderDisplays() {}, setInterval() {}, console,

@@ -19,21 +19,21 @@
 [data-layout=standard] #workspace > .notes { grid-area: notes; }
 /* Size Next from its height so it never letterboxes and Notes keep the rest of the column. */
 [data-layout=standard] .next .frame { flex: none; aspect-ratio: 16 / 9; width: min(100%, 18dvh * 16 / 9); }
-:is([data-layout=standard], [data-layout=focus]) .notes > .controls { gap: .35rem; }
-:is([data-layout=standard], [data-layout=focus]) .notes > .controls button { min-height: 2.25rem; padding-block: .25rem; }
+:is([data-layout=standard], [data-layout=focus], [data-layout=custom]) .notes > .controls { gap: .35rem; }
+:is([data-layout=standard], [data-layout=focus], [data-layout=custom]) .notes > .controls button { min-height: 2.25rem; padding-block: .25rem; }
 @media (min-width: 60rem) {
-  :is([data-layout=standard], [data-layout=focus]) .notes { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) auto; column-gap: .5rem; align-items: center; }
-  :is([data-layout=standard], [data-layout=focus]) .notes > .controls { grid-area: 1 / 2; }
-  :is([data-layout=standard], [data-layout=focus]) .notes > .controls { flex-wrap: nowrap; min-width: 0; }
-  :is([data-layout=standard], [data-layout=focus]) .notes .panel-head { flex-wrap: nowrap; min-width: 0; white-space: nowrap; }
-  :is([data-layout=standard], [data-layout=focus]) #notes-slide { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  :is([data-layout=standard], [data-layout=focus]) #note-status { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  :is([data-layout=standard], [data-layout=focus]) #notes { grid-area: 2 / 1 / 3 / 3; align-self: stretch; height: auto; margin-block: .45rem 0; }
+  :is([data-layout=standard], [data-layout=focus], [data-layout=custom]) .notes { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) auto; column-gap: .5rem; align-items: center; }
+  :is([data-layout=standard], [data-layout=focus], [data-layout=custom]) .notes > .controls { grid-area: 1 / 2; }
+  :is([data-layout=standard], [data-layout=focus], [data-layout=custom]) .notes > .controls { flex-wrap: nowrap; min-width: 0; }
+  :is([data-layout=standard], [data-layout=focus], [data-layout=custom]) .notes .panel-head { flex-wrap: nowrap; min-width: 0; white-space: nowrap; }
+  :is([data-layout=standard], [data-layout=focus], [data-layout=custom]) #notes-slide { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  :is([data-layout=standard], [data-layout=focus], [data-layout=custom]) #note-status { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  :is([data-layout=standard], [data-layout=focus], [data-layout=custom]) #notes { grid-area: 2 / 1 / 3 / 3; align-self: stretch; height: auto; margin-block: .45rem 0; }
 }
-[data-layout=standard] .current { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) auto; column-gap: .5rem; }
-[data-layout=standard] .current figcaption { grid-area: 1 / 1; }
-[data-layout=standard] #current-cue { grid-area: 1 / 2; align-self: start; margin: 0 0 .45rem; }
-[data-layout=standard] .current .frame { grid-area: 2 / 1 / 3 / 3; }
+:is([data-layout=standard], [data-layout=custom]) .current { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) auto; column-gap: .5rem; }
+:is([data-layout=standard], [data-layout=custom]) .current figcaption { grid-area: 1 / 1; }
+:is([data-layout=standard], [data-layout=custom]) #current-cue { grid-area: 1 / 2; align-self: start; margin: 0 0 .45rem; }
+:is([data-layout=standard], [data-layout=custom]) .current .frame { grid-area: 2 / 1 / 3 / 3; }
 @media (max-width: 76rem) {
   [data-layout=standard] #notes-slide { display: none; }
   [data-layout=standard] .notes h2 { white-space: nowrap; }
@@ -71,6 +71,106 @@
 .notes .menu-list { inset-block: auto calc(100% + .25rem); width: min(22rem, 80vw); }
 .notes .setting .detail { font-size: .75rem; }
 .notes .setting input[type=range] { width: 7rem; }
-:is([data-layout=standard], [data-layout=focus]) .notes .menu-list { inset-block: calc(100% + .25rem) auto; }
-:is([data-layout=standard], [data-layout=focus]) .notes > .controls summary { min-height: 2.25rem; }
+:is([data-layout=standard], [data-layout=focus], [data-layout=custom]) .notes .menu-list { inset-block: calc(100% + .25rem) auto; }
+:is([data-layout=standard], [data-layout=focus], [data-layout=custom]) .notes > .controls summary { min-height: 2.25rem; }
+
+/* Custom: widgets sit on a 12 x 8 grid (--x/--y/--w/--h set by layout-editor.js) and reuse the Standard widget styling above. */
+[data-layout=custom] #status-band { display: none; }
+[data-layout=custom] #workspace { grid-template: repeat(8, minmax(0, 1fr)) / repeat(12, minmax(0, 1fr)); }
+[data-layout=custom] #workspace > :not(#focus-rail) { position: relative; grid-column: var(--x) / span var(--w); grid-row: var(--y) / span var(--h); }
+[data-layout=custom] :is(.current, .next, .timing, #audience-summary, #position-summary, #time-summary) { overflow: hidden; }
+[data-layout=custom] #workspace > :is(#audience-summary, #position-summary, #time-summary) { min-width: 0; padding: .45rem .65rem; border: 1px solid var(--line); border-radius: .75rem; background: var(--panel); overflow-wrap: anywhere; }
+[data-layout=custom] #audience-summary { grid-template-columns: minmax(4rem, 6rem) minmax(0, 1fr); gap: .55rem; }
+[data-layout=custom] #workspace progress { margin-block: .4rem .3rem; }
 [data-layout=custom] .notes .menu-list { inset-inline: 0 auto; }
+
+/* Layout editing: overlays catch the pointer so widgets can be dragged without using their controls. */
+body[data-editing] #workspace { background: radial-gradient(circle, var(--edge) 1px, transparent 1.5px) 0 0 / calc((100% + var(--gap)) / 12) calc((100% + var(--gap)) / 8); }
+.edit-overlay { display: none; position: absolute; inset: 0; z-index: 2; align-items: center; justify-content: center; border: 2px dashed var(--blue-line); border-radius: .75rem; background: rgb(18 40 63 / .86); color: var(--blue); cursor: grab; touch-action: none; user-select: none; text-align: center; }
+body[data-editing] .edit-overlay { display: flex; }
+.edit-overlay:active { cursor: grabbing; }
+.edit-overlay[data-blocked] { border-color: var(--red); color: var(--red); }
+.edit-remove { position: absolute; inset: .3rem .3rem auto auto; min-height: 0; padding: .1rem .45rem; }
+.edit-resize { position: absolute; inset: auto 0 0 auto; width: 1.5rem; height: 1.5rem; border-end-end-radius: .6rem; background: linear-gradient(135deg, transparent 50%, var(--blue-line) 50%); cursor: nwse-resize; }
+.layout-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; padding: .4rem .75rem; border: 1px solid var(--blue-line); border-radius: .75rem; background: #12283f; }
+.layout-toolbar input[type=text] { min-height: 2.25rem; width: 11rem; padding: .2rem .5rem; background: var(--base); }
+.layout-toolbar .menu-list { inset-inline: 0 auto; }
+#layout-saved { display: grid; gap: .35rem; margin: .35rem 0 0; padding: 0; list-style: none; }
+#layout-saved li { display: flex; align-items: center; gap: .5rem; }
+#layout-saved span { flex: 1; overflow-wrap: anywhere; }
+
+/* Custom: each widget has a compact (sm) and a minimal (xs) design, chosen from its real size by layout-editor.js. */
+[data-layout=custom] [data-size=xs] { padding: .3rem; }
+[data-layout=custom] [data-size=xs] :is(figcaption, #current-cue, h2, .panel-head) { display: none; }
+[data-layout=custom] [data-size=xs] .frame { border-radius: .25rem; }
+/* Slides: the preview is the content, so only the caption goes. */
+[data-layout=custom] .current[data-size=sm] #current-cue { display: none; }
+/* Timing: sm drops the title and pace notes; xs keeps one big readout (time remaining). */
+[data-layout=custom] .timing[data-size=sm] :is(h2, .pace-detail) { display: none; }
+[data-layout=custom] .timing[data-size=xs] dl div:not(:nth-child(2)) { display: none; }
+[data-layout=custom] .timing[data-size=xs] dl div:nth-child(2) { border: 0; }
+[data-layout=custom] .timing[data-size=xs] :is(dt, .pace-detail) { display: none; }
+/* Status tiles: sm drops the explanatory line, xs shows only the main readout. */
+[data-layout=custom] :is(#position-summary, #time-summary)[data-size=sm] :is(h2, .detail) { display: none; }
+[data-layout=custom] :is(#position-summary, #time-summary)[data-size=xs] :is(.state-chip, progress, .detail) { display: none; }
+[data-layout=custom] :is(#position-summary, #time-summary)[data-size=xs] .status-line { justify-content: center; }
+[data-layout=custom] #audience-summary[data-size=sm] :is(#audience-detail, #audience-headline) { display: none; }
+[data-layout=custom] #audience-summary[data-size=xs] { grid-template-columns: minmax(0, 1fr); align-items: stretch; }
+[data-layout=custom] #audience-summary[data-size=xs] .audience-copy { display: none; }
+[data-layout=custom] #audience-summary[data-size=xs] #audience-preview { height: 100%; min-height: 0; aspect-ratio: auto; }
+/* Notes: sm drops import and help; xs leaves the text and a Save button. */
+[data-layout=custom] .notes[data-size=sm] :is(#notes-slide, #import-notes, #notes-help) { display: none; }
+[data-layout=custom] .notes[data-size=xs] > .controls > :not(#save-note) { display: none; }
+[data-layout=custom] .notes[data-size=xs] #notes { margin-block: 0 .25rem; }
+
+/* Tiles scale with their box. Each cell is a size container: text uses cq units, content is centered, and
+   layout-editor.js sets data-shape (wide, tall) so the arrangement follows the box's proportions. */
+[data-layout=custom] #workspace > :not(#focus-rail) { container-type: size; }
+/* Position and time: label, one big readout that grows with the tile, progress, detail. */
+[data-layout=custom] :is(#position-summary, #time-summary) { display: flex; flex-direction: column; justify-content: center; gap: clamp(.25rem, 3cqh, 1rem); }
+[data-layout=custom] :is(#position-summary, #time-summary) :is(h2, p, progress) { margin: 0; }
+[data-layout=custom] :is(#position-summary, #time-summary) .readout { font-size: clamp(1.4rem, min(21cqw, 44cqh), 12rem); line-height: 1; }
+[data-layout=custom] :is(#position-summary, #time-summary) h2 { font-size: clamp(.8rem, min(4.5cqw, 8cqh), 1.5rem); }
+[data-layout=custom] :is(#position-summary, #time-summary) .detail { font-size: clamp(.8rem, min(3.8cqw, 7cqh), 1.3rem); }
+[data-layout=custom] :is(#position-summary, #time-summary) .state-chip { font-size: clamp(.7rem, min(4.5cqw, 9cqh), 1.6rem); }
+[data-layout=custom] :is(#position-summary, #time-summary) progress { height: clamp(.35rem, 3.5cqh, 1.1rem); }
+[data-layout=custom] :is(#position-summary, #time-summary)[data-size=xs] { align-items: center; }
+[data-layout=custom] :is(#position-summary, #time-summary)[data-size=xs] .readout { font-size: clamp(1rem, min(26cqw, 70cqh), 6rem); }
+/* A wide, short tile becomes one row: readout beside a stretching progress bar. */
+[data-layout=custom] :is(#position-summary, #time-summary)[data-shape=wide] { flex-direction: row; align-items: center; gap: .75rem; }
+[data-layout=custom] :is(#position-summary, #time-summary)[data-shape=wide] :is(.detail, h2) { display: none; }
+[data-layout=custom] :is(#position-summary, #time-summary)[data-shape=wide] progress { flex: 1; }
+[data-layout=custom] :is(#position-summary, #time-summary)[data-shape=wide] .readout { font-size: clamp(1.2rem, min(13cqw, 60cqh), 5rem); }
+/* Timing: Remaining is the hero readout; Elapsed, Current slide and Slide time left sit beneath it
+   (in a row when wide, stacked when tall). */
+[data-layout=custom] .timing { display: flex; flex-direction: column; }
+[data-layout=custom] .timing dl { flex: 1; min-height: 0; gap: clamp(.25rem, 2cqmin, .75rem); grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: minmax(0, 1.5fr) minmax(0, 1fr); grid-template-areas: "rem rem rem" "el sl st"; }
+[data-layout=custom] .timing dl div:nth-child(1) { grid-area: el; }
+[data-layout=custom] .timing dl div:nth-child(2) { grid-area: rem; border: 1px solid var(--line); }
+[data-layout=custom] .timing dl div:nth-child(3) { grid-area: sl; }
+[data-layout=custom] .timing dl div:nth-child(4) { grid-area: st; }
+[data-layout=custom] .timing dl div { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 0; padding: .25rem .4rem; overflow: hidden; text-align: center; }
+[data-layout=custom] .timing dt { font-size: clamp(.6rem, min(2.8cqw, 5cqh), 1rem); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; line-height: 1.2; }
+[data-layout=custom] .timing dd:not(.pace-detail) { font-size: clamp(1rem, min(7.5cqw, 11cqh), 3.5rem); line-height: 1.1; font-variant-numeric: tabular-nums; }
+[data-layout=custom] .timing dl div:nth-child(2) dd:not(.pace-detail) { font-size: clamp(1.6rem, min(17cqw, 28cqh), 9rem); }
+[data-layout=custom] .timing .pace-detail { font-size: clamp(.6rem, min(2.8cqw, 4.5cqh), .9rem); }
+[data-layout=custom] .timing dt { overflow-wrap: normal; }
+/* Narrow but not extreme: a 2 x 2 grid of equal cards, Remaining first. */
+@container (max-width: 34rem) {
+  [data-layout=custom] .timing:not([data-shape=wide], [data-shape=tall]) dl { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); grid-template-areas: "rem el" "sl st"; }
+  [data-layout=custom] .timing:not([data-shape=wide], [data-shape=tall]) dd:not(.pace-detail),
+  [data-layout=custom] .timing:not([data-shape=wide], [data-shape=tall]) dl div:nth-child(2) dd:not(.pace-detail) { font-size: clamp(1.2rem, min(12cqw, 17cqh), 4rem); }
+  [data-layout=custom] .timing:not([data-shape=wide], [data-shape=tall]) dt { font-size: clamp(.65rem, min(3.4cqw, 6cqh), 1.1rem); }
+}
+[data-layout=custom] .timing[data-shape=wide] dl { grid-template-columns: 2.2fr 1fr 1fr 1fr; grid-template-rows: minmax(0, 1fr); grid-template-areas: "rem el sl st"; }
+[data-layout=custom] .timing[data-shape=tall] dl { grid-template-columns: minmax(0, 1fr); grid-template-rows: 1.6fr 1fr 1fr 1fr; grid-template-areas: "rem" "el" "sl" "st"; }
+[data-layout=custom] .timing[data-shape=tall] dl div:not(:nth-child(2)) dd:not(.pace-detail) { font-size: clamp(1rem, min(11cqw, 8cqh), 3.5rem); }
+[data-layout=custom] .timing[data-size=xs] dl { display: flex; align-items: center; justify-content: center; }
+[data-layout=custom] .timing[data-size=xs] dl div:nth-child(2) dd:not(.pace-detail) { font-size: clamp(1rem, min(28cqw, 70cqh), 8rem); text-align: center; }
+/* Audience output: preview and text side by side; stacked, preview on top, when the tile is tall. */
+[data-layout=custom] #audience-summary { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); align-items: center; }
+[data-layout=custom] #audience-summary .frame { width: 100%; }
+[data-layout=custom] #audience-summary[data-shape=tall], [data-layout=custom] #audience-summary[data-shape=square] { grid-template-columns: minmax(0, 1fr); align-content: center; text-align: center; }
+[data-layout=custom] #audience-summary[data-shape=tall] .status-line, [data-layout=custom] #audience-summary[data-shape=square] .status-line { justify-content: center; }
+.edit-overlay { overflow: hidden; }
+[data-layout=custom] :is(#position-summary, #time-summary)[data-shape=wide][data-size=xs] progress { display: block; }

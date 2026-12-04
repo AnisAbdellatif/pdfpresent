@@ -211,11 +211,104 @@ async fn open_path(app: tauri::AppHandle, opening: Opening, path: PathBuf) -> Re
                 .map_err(|_| "Session lock failed.")?
                 .open(document, Instant::now())?;
         }
+        remember(&app, &path);
         changed(&app);
         Ok(())
     })
     .await
     .map_err(|error| error.to_string())?
+}
+
+const RECENT_MAX: usize = 15;
+
+fn recent_file(app: &tauri::AppHandle) -> Option<PathBuf> {
+    Some(app.path().app_config_dir().ok()?.join("recent"))
+}
+
+/// Recently opened paths, newest first, one per line; files that no longer exist are dropped.
+fn recent_paths(app: &tauri::AppHandle) -> Vec<PathBuf> {
+    let text = recent_file(app)
+        .and_then(|file| std::fs::read_to_string(file).ok())
+        .unwrap_or_default();
+    text.lines()
+        .map(PathBuf::from)
+        .filter(|path| path.is_file())
+        .collect()
+}
+
+fn remember(app: &tauri::AppHandle, path: &Path) {
+    let Some(file) = recent_file(app) else { return };
+    let Ok(path) = path.canonicalize() else {
+        return;
+    };
+    let mut paths = recent_paths(app);
+    paths.retain(|p| *p != path);
+    paths.insert(0, path);
+    paths.truncate(RECENT_MAX);
+    let text: String = paths
+        .iter()
+        .filter_map(|p| p.to_str())
+        .map(|p| format!("{p}\n"))
+        .collect();
+    if let Some(dir) = file.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    // Best effort: a failed write only loses the history entry.
+    let _ = std::fs::write(file, text);
+}
+
+#[derive(Serialize)]
+struct RecentFile {
+    path: String,
+    name: String,
+    project: bool,
+}
+
+#[tauri::command]
+fn recent_files(window: WebviewWindow, app: tauri::AppHandle) -> Result<Vec<RecentFile>, String> {
+    presenter_only(window.label())?;
+    Ok(recent_paths(&app)
+        .into_iter()
+        .filter_map(|path| {
+            Some(RecentFile {
+                name: path.file_name()?.to_str()?.into(),
+                project: is_project_path(&path),
+                path: path.to_str()?.into(),
+            })
+        })
+        .collect())
+}
+
+#[tauri::command]
+async fn open_recent(
+    window: WebviewWindow,
+    app: tauri::AppHandle,
+    host: tauri::State<'_, Shared>,
+    path: PathBuf,
+) -> Result<(), String> {
+    presenter_only(window.label())?;
+    // Only paths already in the history, so the webview cannot open arbitrary files.
+    if !recent_paths(&app).contains(&path) {
+        return Err("That file is no longer in the recent list.".into());
+    }
+    let opening = Opening::begin(host.inner().clone())?;
+    open_path(app, opening, path).await
+}
+
+#[tauri::command]
+async fn close_file(
+    window: WebviewWindow,
+    app: tauri::AppHandle,
+    host: tauri::State<'_, Shared>,
+) -> Result<(), String> {
+    presenter_only(window.label())?;
+    let _opening = Opening::begin(host.inner().clone())?;
+    host.session
+        .lock()
+        .map_err(|_| "Session lock failed.")?
+        .close()?;
+    changed(&app);
+    Ok(())
 }
 
 #[tauri::command]
@@ -307,6 +400,7 @@ async fn save_project(
             .project_snapshot(deck_id, drafts)?;
         // Write without the session lock so slide changes stay responsive.
         let source = save.write(&path)?;
+        remember(&app, &path);
         saving
             .0
             .session
@@ -724,6 +818,9 @@ pub fn run(path: Option<PathBuf>, context: tauri::Context<tauri::Wry>) -> Result
         .invoke_handler(tauri::generate_handler![
             get_state,
             open_pdf,
+            close_file,
+            recent_files,
+            open_recent,
             save_project,
             exit_presenter,
             dispatch,
